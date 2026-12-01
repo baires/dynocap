@@ -16,8 +16,8 @@
     "sha256": "28cb76bb6d11d2a55c3061b5fcb2ab84996412a248b2c9fe52bb710d0a2a84e7"
   },
   {
-    "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libffi-3.5.2-r1.apk",
-    "sha256": "9a67280b0c7c62db658c2d4d32ed1199903bef859c32dd4245e1a7e35c89ab4b"
+    "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libffi-3.8.2-r0.apk",
+    "sha256": "231d78957b26072bee17deab6cfc26c6ad3336ab52435f479ad63a2af1e6d1d4"
   },
   {
     "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/libpanelw-6.6_p20260516-r0.apk",
@@ -36,7 +36,7 @@
     "sha256": "9be375832e747afe14f98e400e8b55d8f6fde25e41663090c81600628daab093"
   },
   {
-    "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/python3-3.14.10-r1.apk",
-    "sha256": "980b5108e756f1aae298c041ef6bb229b655b7a5393b8c001f6bac8a03825429"
+    "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/python3-3.14.10-r2.apk",
+    "sha256": "5b3b31cb75a51d0b4956d128f3d737be654740590c0262c4fbd6aae2dfb2afb4"
   }
 ]
