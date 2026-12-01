@@ -25,7 +25,7 @@ re-sign the CLI on your Mac with `codesign --sign -` and the bundled
 virtualization entitlement, and they clear the download quarantine flag.
 There is no Homebrew bottle, because pouring one would skip that re-sign.
 Runtime preparation still needs `mke2fs` from `e2fsprogs`. The first runtime
-preparation also needs Go 1.22 or newer. The release archive includes the guest
+preparation also needs Go 1.26.11 or newer. The release archive includes the guest
 image and the pinned Alpine packages used to build runtimes. Runtime preparation
 verifies these files and downloads language toolchains separately.
 
@@ -190,7 +190,7 @@ the vsock exists only inside this VM, and the daemon socket is mode `0600`.
 
 - macOS 13 or later, Apple Silicon or Intel
 - Xcode 15 or later (Swift 5.9). The command-line tools are enough to compile
-- Go 1.22 or later, to build the guest agent and the initramfs
+- Go 1.26.11 or later, to build the guest agent and the initramfs
 - The entitlement `com.apple.security.virtualization`
 
 Ad-hoc signing is enough for that entitlement. A paid Apple Developer account

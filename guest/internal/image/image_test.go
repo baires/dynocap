@@ -311,3 +311,53 @@ func TestTarExtractAndModules(t *testing.T) {
 		t.Fatalf("module bytes %q", got)
 	}
 }
+
+func TestExtractAlpineLinksInsideImage(t *testing.T) {
+	var contents bytes.Buffer
+	tw := tar.NewWriter(&contents)
+	for _, header := range []tar.Header{
+		{Name: "./bin/busybox", Typeflag: tar.TypeReg, Mode: 0o755, Size: 3},
+		{Name: "./usr/bin/yes", Typeflag: tar.TypeSymlink, Linkname: "/bin/busybox"},
+		{Name: "./bin/sh", Typeflag: tar.TypeLink, Linkname: "./bin/busybox"},
+	} {
+		if err := tw.WriteHeader(&header); err != nil {
+			t.Fatal(err)
+		}
+		if header.Size != 0 {
+			if _, err := tw.Write([]byte("bin")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(t.TempDir(), "alpine.tar")
+	if err := os.WriteFile(archive, contents.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := extractTarFile(archive, root, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"usr/bin/yes", "bin/sh"} {
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil || string(data) != "bin" {
+			t.Fatalf("%s: got %q, %v", name, data, err)
+		}
+	}
+	if link, err := os.Readlink(filepath.Join(root, "usr/bin/yes")); err != nil || link != "../../bin/busybox" {
+		t.Fatalf("unexpected link %q: %v", link, err)
+	}
+}
+
+func TestInstallModulesValidatesPaths(t *testing.T) {
+	root := t.TempDir()
+	if err := installModules(nil, "nested/release", modulePlan{}, root); err == nil {
+		t.Fatal("accepted a multi-component kernel release")
+	}
+	plan := modulePlan{Paths: []string{"kernel/not-a-module.txt"}}
+	if err := installModules(nil, "release", plan, root); err == nil {
+		t.Fatal("accepted a non-module path")
+	}
+}

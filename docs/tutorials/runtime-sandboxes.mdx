@@ -18,7 +18,7 @@ Choose the guide that matches your project's dependency format. Each walks throu
 
 ## What you need on the Mac
 
-Use an Apple Silicon Mac running macOS 13 or newer. [Install DynoCap](getting-started.mdx) with Homebrew or curl before following a runtime guide. Runtime preparation also needs Go 1.22+ and `mke2fs` from e2fsprogs on the host. The host Go version and the Go runtime inside a guest are separate selections.
+Use an Apple Silicon Mac running macOS 13 or newer. [Install DynoCap](getting-started.mdx) with Homebrew or curl before following a runtime guide. Runtime preparation also needs Go 1.26.11+ and `mke2fs` from e2fsprogs on the host. The host Go version and the Go runtime inside a guest are separate selections.
 
 The commands in these guides start from your project directory. Each uses `doctor --fix` with an explicit runtime to prepare the guest image and toolchain and check the daemon. Initial preparation downloads verified runtime inputs; later tasks reuse the prepared disk.
 

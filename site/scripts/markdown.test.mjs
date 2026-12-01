@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { unstable_startWorker } from "wrangler";
+import { rehypeDocs } from "../src/lib/rehype-docs.mjs";
 
 const markdown = "text/markdown";
 const html = "text/html";
@@ -31,6 +32,44 @@ function assertVariant(response, type, status = 200) {
   assert.equal(response.headers.get("Content-Type")?.split(";")[0], type);
   assert.match(response.headers.get("Vary") ?? "", /(?:^|,\s*)accept(?:,|$)/i);
 }
+
+test("highlighted code keeps plain clipboard text and only Shiki markup", () => {
+  const tree = {
+    type: "root",
+    children: [
+      {
+        type: "raw",
+        value:
+          '<pre class="astro-code other" data-language="sh" title="discard">' +
+          '<code><span class="line"><span style="color:#F2F2F0">&lt;item&gt; &amp;</span></span>' +
+          '<span class="line">next line</span></code></pre><p>outside</p>',
+      },
+    ],
+  };
+
+  rehypeDocs()(tree, {});
+  const [figure] = tree.children;
+  const [caption, pre] = figure.children;
+  assert.equal(caption.children[1].properties.dataCopy, "<item> &\nnext line");
+  assert.equal(pre.type, "element");
+  assert.equal(pre.tagName, "pre");
+  assert.deepEqual(pre.properties.className, ["astro-code"]);
+  assert.equal(pre.properties.title, undefined);
+  assert.equal(
+    pre.children[0].children[0].children[0].properties.style,
+    "color:#F2F2F0"
+  );
+  assert.ok(!JSON.stringify(tree).includes("outside"));
+});
+
+test("built docs retain the Shiki markup and keyboard focus", async () => {
+  const response = await request("/docs/tutorials/getting-started", html);
+  assertVariant(response, html);
+  const body = await response.text();
+  assert.match(body, /<pre\b[^>]*class="astro-code dynocap"[^>]*tabindex="0"/);
+  assert.match(body, /<span class="line">/);
+  assert.match(body, /data-copy="brew install baires\/tap\/dynocap"/);
+});
 
 test("every page in the sitemap serves HTML by default and Markdown on request", async () => {
   const locations = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)];

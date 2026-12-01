@@ -1,6 +1,6 @@
 module dynocap.dev/guest
 
-go 1.26.0
+go 1.26.11
 
 require (
 	github.com/mdlayher/vsock v1.4.0

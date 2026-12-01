@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"dynocap.dev/guest/internal/archivepath"
 )
 
 // Options selects where an image is built.
@@ -165,7 +167,7 @@ func Build(opts Options) (Manifest, error) {
 func readKernelParts(dataTar []byte) (kernel []byte, config, dep, release string, err error) {
 	tr := tar.NewReader(bytes.NewReader(dataTar))
 	var kernelB, configB, depB []byte
-	var depName string
+	var releaseName string
 	for {
 		hdr, e := tr.Next()
 		if e == io.EOF {
@@ -174,15 +176,22 @@ func readKernelParts(dataTar []byte) (kernel []byte, config, dep, release string
 		if e != nil {
 			return nil, "", "", "", e
 		}
-		name := path.Clean(hdr.Name)
+		name := archiveMember(hdr.Name)
+		if !archivepath.Local(name) || (hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA) {
+			continue
+		}
+		parts := strings.Split(name, "/")
 		switch {
 		case name == "boot/vmlinuz-virt":
 			kernelB, err = io.ReadAll(tr)
 		case strings.HasPrefix(name, "boot/config-") && strings.HasSuffix(name, "-virt"):
 			configB, err = io.ReadAll(tr)
-		case strings.HasSuffix(name, "/modules.dep"):
+		case len(parts) == 4 && parts[0] == "lib" && parts[1] == "modules" && parts[3] == "modules.dep":
+			if releaseName != "" {
+				return nil, "", "", "", fmt.Errorf("duplicate modules.dep in kernel package")
+			}
 			depB, err = io.ReadAll(tr)
-			depName = name
+			releaseName = parts[2]
 		default:
 			continue
 		}
@@ -193,17 +202,18 @@ func readKernelParts(dataTar []byte) (kernel []byte, config, dep, release string
 	if kernelB == nil || configB == nil || depB == nil {
 		return nil, "", "", "", fmt.Errorf("apk is missing vmlinuz, config, or modules.dep")
 	}
-	// lib/modules/<release>/modules.dep
-	parts := strings.Split(depName, "/")
-	if len(parts) < 3 {
-		return nil, "", "", "", fmt.Errorf("unexpected modules.dep path %s", depName)
-	}
-	return kernelB, string(configB), string(depB), parts[len(parts)-2], nil
+	return kernelB, string(configB), string(depB), releaseName, nil
 }
 
 func installModules(dataTar []byte, release string, plan modulePlan, root string) error {
+	if !archivepath.Local(release) || strings.Contains(release, "/") {
+		return fmt.Errorf("invalid kernel release %q", release)
+	}
 	want := map[string]string{}
 	for _, rel := range plan.Paths {
+		if !archivepath.Local(rel) || !strings.HasSuffix(rel, ".ko") {
+			return fmt.Errorf("invalid kernel module path %q", rel)
+		}
 		// dep paths are stored without .gz; the apk may contain .ko.gz.
 		want[rel] = rel
 		want[rel+".gz"] = rel
@@ -211,6 +221,11 @@ func installModules(dataTar []byte, release string, plan modulePlan, root string
 	if len(want) == 0 {
 		return nil
 	}
+	destRoot, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer destRoot.Close()
 	found := map[string]bool{}
 	tr := tar.NewReader(bytes.NewReader(dataTar))
 	prefix := path.Join("lib/modules", release) + "/"
@@ -222,14 +237,17 @@ func installModules(dataTar []byte, release string, plan modulePlan, root string
 		if err != nil {
 			return err
 		}
-		name := path.Clean(hdr.Name)
-		if !strings.HasPrefix(name, prefix) {
+		name := archiveMember(hdr.Name)
+		if !archivepath.Local(name) || !strings.HasPrefix(name, prefix) {
 			continue
 		}
 		rel := strings.TrimPrefix(name, prefix)
 		stored, ok := want[rel]
 		if !ok {
 			continue
+		}
+		if found[stored] || (hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA) {
+			return fmt.Errorf("invalid or duplicate kernel module %q", name)
 		}
 		payload, err := io.ReadAll(tr)
 		if err != nil {
@@ -241,11 +259,14 @@ func installModules(dataTar []byte, release string, plan modulePlan, root string
 				return fmt.Errorf("%s: %w", name, err)
 			}
 		}
-		dest := filepath.Join(root, "lib", "modules", release, filepath.FromSlash(stored))
-		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		dest := filepath.FromSlash(prefix + stored)
+		if err := archivepath.CheckParents(destRoot, dest); err != nil {
 			return err
 		}
-		if err := os.WriteFile(dest, payload, 0o644); err != nil {
+		if err := destRoot.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return err
+		}
+		if err := writeArchiveFile(destRoot, dest, bytes.NewReader(payload), 0o644); err != nil {
 			return err
 		}
 		found[stored] = true
@@ -259,6 +280,12 @@ func installModules(dataTar []byte, release string, plan modulePlan, root string
 }
 
 func installGuest(root string, agent []byte, plan modulePlan, release string) error {
+	destRoot, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer destRoot.Close()
+
 	writeList := func(name string, rels []string) error {
 		var lines []string
 		for _, rel := range rels {
@@ -268,9 +295,9 @@ func installGuest(root string, agent []byte, plan modulePlan, release string) er
 		if body != "" {
 			body += "\n"
 		}
-		return os.WriteFile(filepath.Join(root, "etc", name), []byte(body), 0o644)
+		return writeArchiveFile(destRoot, filepath.Join("etc", name), strings.NewReader(body), 0o644)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "etc"), 0o755); err != nil {
+	if err := destRoot.MkdirAll("etc", 0o755); err != nil {
 		return err
 	}
 	vsock, net := plan.Vsock, plan.Net
@@ -286,14 +313,14 @@ func installGuest(root string, agent []byte, plan modulePlan, release string) er
 	if err := writeList("dynocap-net-modules", net); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(root, "init"), initScript, 0o755); err != nil {
+	if err := writeArchiveFile(destRoot, "init", bytes.NewReader(initScript), 0o755); err != nil {
 		return err
 	}
-	binDir := filepath.Join(root, "usr", "local", "bin")
-	if err := os.MkdirAll(binDir, 0o755); err != nil {
+	binDir := filepath.Join("usr", "local", "bin")
+	if err := destRoot.MkdirAll(binDir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(binDir, "dynocap-agent"), agent, 0o755)
+	return writeArchiveFile(destRoot, filepath.Join(binDir, "dynocap-agent"), bytes.NewReader(agent), 0o755)
 }
 
 func extractTarFile(tarPath, dest string, compressed bool) error {
@@ -311,75 +338,159 @@ func extractTarFile(tarPath, dest string, compressed bool) error {
 		defer gz.Close()
 		r = gz
 	}
+	destRoot, err := os.OpenRoot(dest)
+	if err != nil {
+		return err
+	}
+	defer destRoot.Close()
 	tr := tar.NewReader(r)
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
-			return nil
+			return archivepath.LinksStayInside(dest)
 		}
 		if err != nil {
 			return err
 		}
-		name := path.Clean(hdr.Name)
-		name = strings.TrimPrefix(name, "./")
-		name = strings.TrimPrefix(name, "/")
-		if name == "." || name == "" {
+		name := archiveMember(hdr.Name)
+		if hdr.Typeflag == tar.TypeDir && (name == "." || hdr.Name == "./") {
 			continue
 		}
-		if strings.HasPrefix(name, "../") || strings.Contains(name, "/../") {
-			return fmt.Errorf("tar path escapes root: %s", hdr.Name)
+		if !archivepath.Local(name) {
+			return fmt.Errorf("invalid tar path %q", hdr.Name)
 		}
-		target := filepath.Join(dest, filepath.FromSlash(name))
 		switch hdr.Typeflag {
-		case tar.TypeDir:
-			if err := os.MkdirAll(target, os.FileMode(hdr.Mode)&0o777|0o755); err != nil {
-				return err
+		case tar.TypeDir, tar.TypeReg, tar.TypeRegA, tar.TypeSymlink, tar.TypeLink:
+			if err := extractTarEntry(destRoot, name, hdr, tr); err != nil {
+				return fmt.Errorf("extract %q: %w", name, err)
 			}
-		case tar.TypeReg, tar.TypeRegA:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
-			}
-			payload, err := io.ReadAll(tr)
-			if err != nil {
-				return err
-			}
-			mode := os.FileMode(hdr.Mode) & 0o777
-			if mode == 0 {
-				mode = 0o644
-			}
-			if err := os.WriteFile(target, payload, mode); err != nil {
-				return err
-			}
-		case tar.TypeSymlink:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
-			}
-			os.Remove(target)
-			if err := os.Symlink(hdr.Linkname, target); err != nil {
-				return err
-			}
-		case tar.TypeLink:
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
-			}
-			linkName := path.Clean(strings.TrimPrefix(hdr.Linkname, "./"))
-			src := filepath.Join(dest, filepath.FromSlash(linkName))
-			os.Remove(target)
-			if err := os.Link(src, target); err != nil {
-				// Fall back to a copy so a hardlink still boots.
-				b, rerr := os.ReadFile(src)
-				if rerr != nil {
-					return err
-				}
-				if werr := os.WriteFile(target, b, 0o755); werr != nil {
-					return werr
-				}
-			}
-		default:
-			// Device nodes are created by devtmpfs at boot.
-			continue
 		}
+		// Device nodes are created by devtmpfs at boot.
 	}
+}
+
+func archiveMember(name string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(name, "./"), "/")
+}
+
+func extractTarEntry(root *os.Root, name string, hdr *tar.Header, contents io.Reader) error {
+	target := filepath.FromSlash(name)
+	if err := archivepath.CheckParents(root, target); err != nil {
+		return err
+	}
+	if err := root.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	mode := os.FileMode(hdr.Mode) & 0o777
+	switch hdr.Typeflag {
+	case tar.TypeDir:
+		if info, err := root.Lstat(target); err == nil && !info.IsDir() {
+			return fmt.Errorf("directory collides with archive entry %q", name)
+		} else if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return root.MkdirAll(target, mode|0o755)
+	case tar.TypeReg, tar.TypeRegA:
+		if mode == 0 {
+			mode = 0o644
+		}
+		return writeArchiveFile(root, target, contents, mode)
+	case tar.TypeSymlink:
+		link, err := guestLinkTarget(name, hdr.Linkname)
+		if err != nil {
+			return err
+		}
+		if err := removeArchiveFile(root, target); err != nil {
+			return err
+		}
+		return root.Symlink(link, target)
+	case tar.TypeLink:
+		return extractHardlink(root, target, archiveMember(hdr.Linkname))
+	}
+	return nil
+}
+
+func guestLinkTarget(name, link string) (string, error) {
+	if link == "" || strings.ContainsAny(link, "\\\x00") {
+		return "", fmt.Errorf("invalid symlink target %q", link)
+	}
+	if path.IsAbs(link) {
+		// Alpine absolute links refer to the guest root. Keep that meaning on the host.
+		rel := strings.TrimPrefix(path.Clean(link), "/")
+		if rel == "" {
+			rel = "."
+		}
+		return filepath.Rel(filepath.FromSlash(path.Dir(name)), filepath.FromSlash(rel))
+	}
+	if !filepath.IsLocal(filepath.FromSlash(path.Join(path.Dir(name), link))) {
+		return "", fmt.Errorf("symlink target escapes image: %q", link)
+	}
+	return filepath.FromSlash(link), nil
+}
+
+func extractHardlink(root *os.Root, target, name string) error {
+	if !archivepath.Local(name) {
+		return fmt.Errorf("invalid hardlink source %q", name)
+	}
+	source := filepath.FromSlash(name)
+	if source == target {
+		return fmt.Errorf("hardlink refers to itself")
+	}
+	if err := archivepath.CheckParents(root, source); err != nil {
+		return err
+	}
+	info, err := root.Lstat(source)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("hardlink source %q is not a regular file", name)
+	}
+	if err := removeArchiveFile(root, target); err != nil {
+		return err
+	}
+	if err := root.Link(source, target); err == nil {
+		return nil
+	}
+	file, err := root.Open(source)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return writeArchiveFile(root, target, file, info.Mode().Perm())
+}
+
+func removeArchiveFile(root *os.Root, name string) error {
+	info, err := root.Lstat(name)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.IsDir() {
+		return fmt.Errorf("archive entry collides with directory %q", name)
+	}
+	return root.Remove(name)
+}
+
+func writeArchiveFile(root *os.Root, name string, contents io.Reader, mode os.FileMode) error {
+	if err := archivepath.CheckParents(root, name); err != nil {
+		return err
+	}
+	if err := removeArchiveFile(root, name); err != nil {
+		return err
+	}
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, contents)
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	return closeErr
 }
 
 func writeInitrd(root, dest string) error {

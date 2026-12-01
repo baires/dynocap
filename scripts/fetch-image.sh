@@ -1,7 +1,7 @@
 #!/bin/sh
 # Download the pinned Alpine virt kernel and minirootfs, build the static
 # guest agent, and write ~/.dynocap/images/<arch>/{kernel,initrd,manifest.json}.
-# Requires Go 1.22+ and network. Does not require Docker.
+# Requires Go 1.26.11+ and network. Does not require Docker.
 set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd)
