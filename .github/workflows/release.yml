@@ -17,10 +17,10 @@ jobs:
   release:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
-          go-version: "1.22.x"
+          go-version-file: guest/go.mod
           cache-dependency-path: guest/go.sum
       - name: Require the release tag to match the version
         run: |
@@ -33,7 +33,7 @@ jobs:
       - name: Package darwin-arm64
         run: ./scripts/package-release.sh "${GITHUB_REF_NAME}"
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4.2.2
         with:
           subject-path: dist/dynocap-${{ github.ref_name }}-darwin-arm64.tar.gz
       - name: Upload the archive
