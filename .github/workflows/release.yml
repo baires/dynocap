@@ -33,7 +33,7 @@ jobs:
       - name: Package darwin-arm64
         run: ./scripts/package-release.sh "${GITHUB_REF_NAME}"
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/dynocap-${{ github.ref_name }}-darwin-arm64.tar.gz
       - name: Upload the archive
