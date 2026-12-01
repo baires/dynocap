@@ -100,7 +100,7 @@ func TestPythonUsesUVAndNeverDownloadsInterpreters(t *testing.T) {
 	}
 	python, uv := false, false
 	for _, in := range recipe.Inputs {
-		python = python || strings.HasSuffix(in.URL, "/python3-3.14.10-r1.apk")
+		python = python || strings.HasSuffix(in.URL, "/python3-3.14.10-r2.apk")
 		uv = uv || (strings.HasSuffix(in.URL, "/0.13.8/uv-aarch64-unknown-linux-musl.tar.gz") && in.Install != nil)
 	}
 	if !python || !uv {
