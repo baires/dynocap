@@ -62,6 +62,15 @@ test("highlighted code keeps plain clipboard text and only Shiki markup", () => 
   assert.ok(!JSON.stringify(tree).includes("outside"));
 });
 
+test("built docs retain the Shiki markup and keyboard focus", async () => {
+  const response = await request("/docs/tutorials/getting-started", html);
+  assertVariant(response, html);
+  const body = await response.text();
+  assert.match(body, /<pre\b[^>]*class="astro-code dynocap"[^>]*tabindex="0"/);
+  assert.match(body, /<span class="line">/);
+  assert.match(body, /data-copy="brew install baires\/tap\/dynocap"/);
+});
+
 test("every page in the sitemap serves HTML by default and Markdown on request", async () => {
   const locations = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)];
   const index = await request("/sitemap-index.xml");

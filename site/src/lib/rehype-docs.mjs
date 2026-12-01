@@ -138,16 +138,29 @@ const codeSchema = {
   },
 };
 
+function sanitizeCodeBlock(pre) {
+  // Shiki's generated HAST uses HTML attribute names directly.
+  walk(pre, (node) => {
+    const { class: classes, tabindex, ...properties } = node.properties ?? {};
+    if (typeof classes === "string")
+      properties.className = classes.split(/\s+/);
+    if (Array.isArray(classes)) properties.className = classes;
+    if (tabindex === "0") properties.tabIndex = 0;
+    node.properties = properties;
+  });
+  return sanitize(pre, codeSchema);
+}
+
 function codeBlock(node) {
   if (node.type === "element" && node.tagName === "pre") {
-    return sanitize(node, codeSchema);
+    return sanitizeCodeBlock(node);
   }
   if (node.type !== "raw" || !/^\s*<pre[\s/>]/i.test(node.value)) return;
   const parsed = fromHtml(node.value, { fragment: true });
   const pre = parsed.children.find(
     (child) => child.type === "element" && child.tagName === "pre"
   );
-  if (pre) return sanitize(pre, codeSchema);
+  if (pre) return sanitizeCodeBlock(pre);
 }
 
 function codeText(pre) {
