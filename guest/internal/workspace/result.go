@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"dynocap.dev/guest/internal/archivepath"
 )
 
 type Change struct {
@@ -205,7 +207,7 @@ func Result(before, after, out string) error {
 		}
 	}
 	// files/ holds only changed paths, so a link can resolve differently here than in the tree.
-	if e = LinksStayInside(filepath.Join(out, "files")); e != nil {
+	if e = archivepath.LinksStayInside(filepath.Join(out, "files")); e != nil {
 		return e
 	}
 	raw, e := json.MarshalIndent(changes, "", "  ")

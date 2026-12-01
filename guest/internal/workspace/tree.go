@@ -16,99 +16,18 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"dynocap.dev/guest/internal/archivepath"
+	"golang.org/x/sys/unix"
 )
 
 const Limit int64 = 256 << 20
 
 func safeName(name string) bool {
-	return name != "" && name != "." && !path.IsAbs(name) && path.Clean(name) == name && name != ".." && !strings.HasPrefix(name, "../") && !strings.Contains(name, "\\") && !strings.ContainsRune(name, 0)
+	return archivepath.Local(name)
 }
 func safeLink(name, target string) bool {
-	return !path.IsAbs(target) && safeName(path.Clean(path.Join(path.Dir(name), target)))
-}
-
-// resolvesInside follows the link at name the way the kernel would, through
-// any links among its components, and reports whether it stays under root.
-// safeLink alone reads the text: s -> ../../../x and t -> s/../../.. both look
-// inside, yet t resolves above root. A missing component ends link following;
-// the rest of the path is lexical.
-func resolvesInside(root, name string) bool {
-	target, err := os.Readlink(filepath.Join(root, filepath.FromSlash(name)))
-	if err != nil || path.IsAbs(target) {
-		return false
-	}
-	var resolved []string
-	if dir := path.Dir(name); dir != "." {
-		resolved = strings.Split(dir, "/")
-	}
-	pending := strings.Split(target, "/")
-	hops := 0
-	for len(pending) > 0 {
-		part := pending[0]
-		pending = pending[1:]
-		switch part {
-		case "", ".":
-			continue
-		case "..":
-			if len(resolved) == 0 {
-				return false
-			}
-			resolved = resolved[:len(resolved)-1]
-			continue
-		}
-		resolved = append(resolved, part)
-		p := filepath.Join(root, filepath.FromSlash(strings.Join(resolved, "/")))
-		st, err := os.Lstat(p)
-		if err != nil || st.Mode()&os.ModeSymlink == 0 {
-			continue
-		}
-		if hops++; hops > 40 {
-			return false
-		}
-		next, err := os.Readlink(p)
-		if err != nil || path.IsAbs(next) {
-			return false
-		}
-		resolved = resolved[:len(resolved)-1]
-		pending = append(strings.Split(next, "/"), pending...)
-	}
-	return true
-}
-
-// LinksStayInside checks every symlink under root after a whole tree exists,
-// because a later entry can turn an earlier link's component into a link.
-func LinksStayInside(root string) error {
-	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.Type()&fs.ModeSymlink == 0 {
-			return nil
-		}
-		rel, err := filepath.Rel(root, p)
-		if err != nil {
-			return err
-		}
-		if !resolvesInside(root, filepath.ToSlash(rel)) {
-			return fmt.Errorf("symlink %q resolves outside the tree", filepath.ToSlash(rel))
-		}
-		return nil
-	})
-}
-
-func parents(root, name string) error {
-	dir := filepath.Dir(filepath.Join(root, filepath.FromSlash(name)))
-	for dir != root {
-		st, err := os.Lstat(dir)
-		if err == nil && (!st.IsDir() || st.Mode()&os.ModeSymlink != 0) {
-			return fmt.Errorf("unsafe parent %s", dir)
-		}
-		if err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		dir = filepath.Dir(dir)
-	}
-	return nil
+	return target != "" && !path.IsAbs(target) && !strings.ContainsAny(target, "\\\x00") && safeName(path.Join(path.Dir(name), target))
 }
 
 // gitComponent reports a .git path component as macOS sees it: case-folded,
@@ -130,8 +49,12 @@ func gitComponent(name string) bool {
 
 // UnpackFresh is the host side of a guest archive. The destination must be
 // missing or empty, so guest names cannot land beside host files, and .git
-// paths are refused. A failed unpack removes what it wrote.
+// paths are refused. A failed unpack leaves the destination untouched.
 func UnpackFresh(root string, r io.Reader, limit int64) error {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
 	st, err := os.Lstat(root)
 	switch {
 	case os.IsNotExist(err):
@@ -148,9 +71,30 @@ func UnpackFresh(root string, r io.Reader, limit int64) error {
 			return fmt.Errorf("destination %s is not empty", root)
 		}
 	}
-	if err := unpack(root, r, limit, true); err != nil {
-		os.RemoveAll(root)
+	parent := filepath.Dir(root)
+	if err := os.MkdirAll(parent, 0755); err != nil {
 		return err
+	}
+	stage, err := os.MkdirTemp(parent, ".dynocap-unpack-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+
+	// Keep the tree private until archive and symlink validation have both passed.
+	tree := filepath.Join(stage, "tree")
+	if err := unpack(tree, r, limit, true); err != nil {
+		return err
+	}
+	if st != nil {
+		if err := os.Chmod(tree, st.Mode().Perm()); err != nil {
+			return err
+		}
+	}
+	// rename(2) atomically replaces an empty directory and refuses a populated one.
+	// os.Rename returns EEXIST for any existing directory.
+	if err := unix.Rename(tree, root); err != nil {
+		return &os.LinkError{Op: "rename", Old: tree, New: root, Err: err}
 	}
 	return nil
 }
@@ -164,7 +108,11 @@ func unpack(root string, r io.Reader, limit int64, refuseGit bool) error {
 	if err := os.MkdirAll(root, 0755); err != nil {
 		return err
 	}
-	root, _ = filepath.Abs(root)
+	destRoot, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer destRoot.Close()
 	tracked := &tailReader{reader: io.LimitReader(r, limit+(16<<20))}
 	tr := tar.NewReader(tracked)
 	var total int64
@@ -175,7 +123,7 @@ func unpack(root string, r io.Reader, limit int64, refuseGit bool) error {
 			if len(tracked.tail) != 1024 || !bytes.Equal(tracked.tail, make([]byte, 1024)) {
 				return fmt.Errorf("incomplete archive trailer")
 			}
-			return LinksStayInside(root)
+			return archivepath.LinksStayInside(root)
 		}
 		if err != nil {
 			return err
@@ -192,23 +140,23 @@ func unpack(root string, r io.Reader, limit int64, refuseGit bool) error {
 			return fmt.Errorf("workspace exceeds limit")
 		}
 		total += h.Size
-		if err := parents(root, name); err != nil {
+		dest := filepath.FromSlash(name)
+		if err := archivepath.CheckParents(destRoot, dest); err != nil {
 			return err
 		}
-		dest := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+		if err := destRoot.MkdirAll(filepath.Dir(dest), 0755); err != nil {
 			return err
 		}
 		switch h.Typeflag {
 		case tar.TypeDir:
-			if st, err := os.Lstat(dest); err == nil && !st.IsDir() {
+			if st, err := destRoot.Lstat(dest); err == nil && !st.IsDir() {
 				return fmt.Errorf("directory collision")
 			}
-			if err := os.MkdirAll(dest, 0755); err != nil {
+			if err := destRoot.MkdirAll(dest, 0755); err != nil {
 				return err
 			}
 		case tar.TypeReg, tar.TypeRegA:
-			f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, os.FileMode(h.Mode)&0777)
+			f, err := destRoot.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, os.FileMode(h.Mode)&0777)
 			if err != nil {
 				return err
 			}
@@ -224,7 +172,7 @@ func unpack(root string, r io.Reader, limit int64, refuseGit bool) error {
 			if !safeLink(name, h.Linkname) {
 				return fmt.Errorf("escaping symlink %q", name)
 			}
-			if err := os.Symlink(h.Linkname, dest); err != nil {
+			if err := destRoot.Symlink(h.Linkname, dest); err != nil {
 				return err
 			}
 		default:

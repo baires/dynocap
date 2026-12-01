@@ -23,7 +23,7 @@ You will:
 - **Hardware:** Apple Silicon Mac (M1 or newer). Intel Macs are refused by the installers.
 - **Operating System:** macOS 13 (Ventura) or newer.
 - **Homebrew**, for the primary install. The formula also installs `e2fsprogs`, which provides `mke2fs`. That formula is keg-only; DynoCap finds it at `/opt/homebrew/opt/e2fsprogs/sbin/mke2fs`.
-- **Go 1.22+** (`brew install go`) the first time a runtime is prepared. The guest image ships in the release archive, so a Homebrew or curl install does not need Go to copy it. Swift and Node are for a source build and for this repository's TypeScript packages.
+- **Go 1.26.11+** (`brew install go`) the first time a runtime is prepared. The guest image ships in the release archive, so a Homebrew or curl install does not need Go to copy it. Swift and Node are for a source build and for this repository's TypeScript packages.
 
 ---
 
@@ -61,7 +61,7 @@ The site serves [`scripts/install.sh`](https://github.com/baires/dynocap/blob/ma
 
 ### From source
 
-A checkout has no bundled guest image. Building needs Xcode Command Line Tools (Swift 5.9+), Go 1.22+, and `mke2fs` (`brew install e2fsprogs`).
+A checkout has no bundled guest image. Building needs Xcode Command Line Tools (Swift 5.9+), Go 1.26.11+, and `mke2fs` (`brew install e2fsprogs`).
 
 ```sh
 ./scripts/build-macos.sh

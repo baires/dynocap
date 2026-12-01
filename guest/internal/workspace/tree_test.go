@@ -1331,3 +1331,34 @@ func TestImportGitHistoryNoneImportsNoGit(t *testing.T) {
 		t.Fatal("accepted an unknown history mode")
 	}
 }
+
+func TestUnpackFreshPreservesEmptyDestinationUntilSuccess(t *testing.T) {
+	parent := t.TempDir()
+	dest := filepath.Join(parent, "out")
+	if err := os.Mkdir(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := UnpackFresh(dest, strings.NewReader("invalid archive"), Limit); err == nil {
+		t.Fatal("accepted an invalid archive")
+	}
+	entries, err := os.ReadDir(dest)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("failed unpack changed the destination: %v, %v", entries, err)
+	}
+
+	tree := archive(t, &tar.Header{Name: "result.txt", Typeflag: tar.TypeReg, Mode: 0o644, Size: 1})
+	if err := UnpackFresh(dest, bytes.NewReader(tree), Limit); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o700 {
+		t.Fatalf("destination permissions changed to %v", info.Mode().Perm())
+	}
+	entries, err = os.ReadDir(parent)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "out" {
+		t.Fatalf("unexpected staging leftovers: %v, %v", entries, err)
+	}
+}
