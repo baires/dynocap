@@ -26,6 +26,7 @@
     "@astrojs/sitemap": "^3.7.6",
     "axe-core": "^4.14.1",
     "hast-util-from-html": "^2.1.0",
+    "hast-util-sanitize": "^5.0.2",
     "hast-util-to-mdast": "^10.1.4",
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-to-markdown": "^2.2.4",

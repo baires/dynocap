@@ -1,4 +1,6 @@
 import path from "node:path";
+import { fromHtml } from "hast-util-from-html";
+import { sanitize } from "hast-util-sanitize";
 
 function walk(node, fn, parent) {
   if (!node) return;
@@ -108,22 +110,60 @@ function linkHeadings(tree) {
   });
 }
 
-const ENTITIES = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  "#39": "'",
-  "#x27": "'",
+// Keep Shiki's code, colors and line wrappers within the rendered code block.
+const styleDeclaration =
+  /(?:color|background-color):\s*#[\da-f]{6}|font-style:\s*italic|font-weight:\s*bold|text-decoration:\s*underline|overflow-x:\s*auto/
+    .source;
+const tokenStyle = new RegExp(
+  `^(?:${styleDeclaration})(?:\\s*;\\s*(?:${styleDeclaration}))*\\s*;?\\s*$`,
+  "i"
+);
+
+const codeSchema = {
+  tagNames: ["pre", "code", "span"],
+  strip: ["script", "style"],
+  attributes: {
+    "*": [],
+    pre: [
+      ["className", "astro-code", "dynocap"],
+      ["dataLanguage", /^[\w+-]+$/],
+      ["tabIndex", 0],
+      ["style", tokenStyle],
+    ],
+    code: [["className", /^language-[\w+-]+$/]],
+    span: [
+      ["className", "line"],
+      ["style", tokenStyle],
+    ],
+  },
 };
 
-// Shiki hands rehype each code block as raw HTML, so read the text back out of the markup.
-function codeText(html) {
-  return html
-    .replace(/<\/span><span class="line">/g, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_, name) => ENTITIES[name])
-    .replace(/\n$/, "");
+function codeBlock(node) {
+  if (node.type === "element" && node.tagName === "pre") {
+    return sanitize(node, codeSchema);
+  }
+  if (node.type !== "raw" || !/^\s*<pre[\s/>]/i.test(node.value)) return;
+  const parsed = fromHtml(node.value, { fragment: true });
+  const pre = parsed.children.find(
+    (child) => child.type === "element" && child.tagName === "pre"
+  );
+  if (pre) return sanitize(pre, codeSchema);
+}
+
+function codeText(pre) {
+  const code = pre.children.find((child) => child.tagName === "code");
+  const lines = code?.children.filter(
+    (child) => child.type !== "text" || child.value.trim()
+  );
+  const text =
+    lines?.length &&
+    lines.every(
+      (line) =>
+        line.tagName === "span" && line.properties.className?.includes("line")
+    )
+      ? lines.map(textOf).join("\n")
+      : textOf(pre);
+  return text.replace(/\n$/, "");
 }
 
 // Give each code block a label and a copy button. The button reuses the site's data-copy handler.
@@ -133,12 +173,9 @@ function frameCode(parent) {
     const node = children[index];
     if (node.type === "element" && !["figure", "pre"].includes(node.tagName))
       frameCode(node);
-    const isPre = node.type === "element" && node.tagName === "pre";
-    const isRawPre = node.type === "raw" && /^\s*<pre/.test(node.value);
-    if (!isPre && !isRawPre) continue;
-    const language = isPre
-      ? String(node.properties?.dataLanguage ?? "")
-      : (node.value.match(/data-language="([^"]+)"/)?.[1] ?? "");
+    const pre = codeBlock(node);
+    if (!pre) continue;
+    const language = pre.properties.dataLanguage ?? "";
     const label = LANGUAGES[language] ?? "";
     children[index] = el("figure", { className: ["code-frame"] }, [
       el("figcaption", {}, [
@@ -148,9 +185,7 @@ function frameCode(parent) {
           {
             type: "button",
             className: ["code-copy"],
-            dataCopy: isPre
-              ? textOf(node).replace(/\n$/, "")
-              : codeText(node.value),
+            dataCopy: codeText(pre),
             ariaLabel: label ? `Copy ${label} code` : "Copy code",
           },
           [
@@ -160,7 +195,7 @@ function frameCode(parent) {
           ]
         ),
       ]),
-      node,
+      pre,
     ]);
   }
 }
