@@ -32,6 +32,6 @@
     "mdast-util-to-markdown": "^2.2.4",
     "playwright": "^1.65.1",
     "typescript": "^6.0.3",
-    "wrangler": "^4.167.0"
+    "wrangler": "^4.168.0"
   }
 }
