@@ -78,10 +78,12 @@ jobs:
           npm ci --prefix sdk/typescript
           npm run build --prefix sdk/typescript
       - name: Publish or confirm already published
+        # npm pack/publish --prefix is unreliable (observed failing outright
+        # on this package in local testing); cd into the package instead.
         run: |
           set -eu
           version="${GITHUB_REF_NAME#v}"
-          tarball="$(npm pack --prefix sdk/typescript --silent)"
+          tarball="$(cd sdk/typescript && npm pack --silent)"
           local_shasum="$(shasum -a 256 "sdk/typescript/${tarball}" | cut -d' ' -f1)"
           registry_shasum="$(npm view "@dynocap/sdk@${version}" dist.shasum 2>/dev/null || true)"
           if [ -n "$registry_shasum" ]; then
@@ -92,7 +94,7 @@ jobs:
               exit 1
             fi
           else
-            npm publish --prefix sdk/typescript
+            (cd sdk/typescript && npm publish)
           fi
       - name: Verify the published package from a clean consumer
         run: node scripts/smoke/verify-packed-tarballs.mjs --registry --sdk-only "${GITHUB_REF_NAME#v}"
@@ -138,10 +140,12 @@ jobs:
           npm install --prefix sdk/mcp --no-save --no-package-lock
           npm run build --prefix sdk/mcp
       - name: Publish or confirm already published
+        # npm pack/publish --prefix is unreliable (observed failing outright
+        # on this package in local testing); cd into the package instead.
         run: |
           set -eu
           version="${GITHUB_REF_NAME#v}"
-          tarball="$(npm pack --prefix sdk/mcp --silent)"
+          tarball="$(cd sdk/mcp && npm pack --silent)"
           local_shasum="$(shasum -a 256 "sdk/mcp/${tarball}" | cut -d' ' -f1)"
           registry_shasum="$(npm view "@dynocap/mcp@${version}" dist.shasum 2>/dev/null || true)"
           if [ -n "$registry_shasum" ]; then
@@ -152,7 +156,7 @@ jobs:
               exit 1
             fi
           else
-            npm publish --prefix sdk/mcp
+            (cd sdk/mcp && npm publish)
           fi
       - name: Verify the published package from a clean consumer
         run: node scripts/smoke/verify-packed-tarballs.mjs --registry "${GITHUB_REF_NAME#v}" "${GITHUB_REF_NAME#v}"
