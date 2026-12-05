@@ -20,6 +20,7 @@ import json
 import os
 import pathlib
 import platform
+import shlex
 import shutil
 import signal
 import subprocess
@@ -49,6 +50,37 @@ def tree_digest(root):
         elif path.is_file():
             digest.update(path.read_bytes())
     return digest.hexdigest()
+
+
+def check_client_registrations(prefix, project, scratch):
+    # Exercise project registration with the same signed CLI, daemon and runtime.
+    client_project = scratch / "client-project"
+    shutil.copytree(project, client_project)
+    launcher = scratch / "bin" / "dynocap-mcp"
+    launcher.parent.mkdir()
+    launcher.write_text("#!/bin/sh\nexec node " + shlex.quote(str(REPO / "sdk/mcp/dist/bin.js")) + " \"$@\"\n")
+    launcher.chmod(0o755)
+    client_env = {**os.environ, "PATH": str(launcher.parent) + os.pathsep + os.environ["PATH"]}
+    (client_project / "answer.txt").write_text("41\n")
+    for client in ("claude", "codex", "gemini"):
+        for _ in range(2):
+            subprocess.run(prefix + ["integrate", client], cwd=client_project,
+                           env=client_env, check=True, timeout=60)
+        if client == "codex":
+            import tomllib
+            settings = tomllib.loads((client_project / ".codex/config.toml").read_text())
+            server = settings["mcp_servers"]["dynocap"]
+        else:
+            filename = ".mcp.json" if client == "claude" else ".gemini/settings.json"
+            server = json.loads((client_project / filename).read_text())["mcpServers"]["dynocap"]
+        registered = tree_digest(client_project)
+        subprocess.run(["node", REPO / "sdk/mcp/tests/journey/project-registration.mjs",
+                        client_project, json.dumps(server)], env=client_env, check=True, timeout=300)
+        assert tree_digest(client_project) == registered
+        for _ in range(2):
+            subprocess.run(prefix + ["integrate", client, "--remove"], cwd=client_project,
+                           env=client_env, check=True, timeout=60)
+    print("PASS: project registration and removal for Claude Code, Codex, and Gemini CLI", flush=True)
 
 
 def main():
@@ -116,6 +148,9 @@ def main():
             assert "Required checks passed." in prepared.stdout, prepared.stdout
             assert json.loads(cli("doctor", "--runtime", args.runtime, "--json").stdout)["ok"] is True
             print(f"PASS: doctor --fix ({prepared.seconds:.0f}s) prepares and verifies the runtime; doctor then exits 0", flush=True)
+
+            if args.runtime == "node:24":
+                check_client_registrations(prefix, project, scratch)
 
             deps = cli("clone", "./project", "deps", "--runtime", args.runtime, "--network", "filtered", timeout=300)
             assert "Network: filtered" in deps.stdout and "Booting the sandbox" in deps.stderr, deps
