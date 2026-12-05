@@ -104,6 +104,24 @@ jobs:
           else
             (cd sdk/typescript && npm publish)
           fi
+      - name: Wait for @dynocap/sdk to resolve from the registry
+        # Publishing returns before the version is visible on the public
+        # read path ("being processed and may take a few minutes"),
+        # confirmed by a real release where the verify step 404'd on the
+        # version npm publish had just reported as published a second
+        # earlier.
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if npm view "@dynocap/sdk@${version}" version >/dev/null 2>&1; then
+              exit 0
+            fi
+            echo "@dynocap/sdk@${version} not yet visible on the registry, retrying…"
+            sleep 15
+          done
+          echo "::error::@dynocap/sdk@${version} never became visible on the registry."
+          exit 1
       - name: Verify the published package from a clean consumer
         run: node scripts/smoke/verify-packed-tarballs.mjs --registry --sdk-only "${GITHUB_REF_NAME#v}"
 
@@ -172,6 +190,21 @@ jobs:
           else
             (cd sdk/mcp && npm publish)
           fi
+      - name: Wait for @dynocap/mcp to resolve from the registry
+        # See the matching wait step in publish-sdk: publishing returns
+        # before the version is visible on the public read path.
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if npm view "@dynocap/mcp@${version}" version >/dev/null 2>&1; then
+              exit 0
+            fi
+            echo "@dynocap/mcp@${version} not yet visible on the registry, retrying…"
+            sleep 15
+          done
+          echo "::error::@dynocap/mcp@${version} never became visible on the registry."
+          exit 1
       - name: Verify the published package from a clean consumer
         run: node scripts/smoke/verify-packed-tarballs.mjs --registry "${GITHUB_REF_NAME#v}" "${GITHUB_REF_NAME#v}"
 
