@@ -88,17 +88,26 @@ jobs:
       - name: Publish or confirm already published
         # npm pack/publish --prefix is unreliable (observed failing outright
         # on this package in local testing); cd into the package instead.
+        #
+        # Comparing compressed-tarball shasums (ours or dist.shasum) cannot
+        # work for this check: gzip embeds a timestamp in its header, so two
+        # packs of byte-identical files never produce the same .tgz bytes,
+        # confirmed by a real release where dist.shasum, our freshly packed
+        # tarball's shasum, and the downloaded tarball's shasum were three
+        # different values despite identical file contents. Compare the
+        # decompressed tar stream's hash instead, which is stable.
         run: |
           set -eu
           version="${GITHUB_REF_NAME#v}"
           tarball="$(cd sdk/typescript && npm pack --silent)"
-          local_shasum="$(shasum -a 256 "sdk/typescript/${tarball}" | cut -d' ' -f1)"
-          registry_shasum="$(npm view "@dynocap/sdk@${version}" dist.shasum 2>/dev/null || true)"
-          if [ -n "$registry_shasum" ]; then
-            if [ "$registry_shasum" = "$local_shasum" ]; then
-              echo "@dynocap/sdk@${version} is already published with an identical tarball; skipping publish."
+          local_hash="$(gunzip -c "sdk/typescript/${tarball}" | shasum -a 1 | cut -d' ' -f1)"
+          registry_tarball_url="$(npm view "@dynocap/sdk@${version}" dist.tarball 2>/dev/null || true)"
+          if [ -n "$registry_tarball_url" ]; then
+            registry_hash="$(curl -sL "$registry_tarball_url" | gunzip -c | shasum -a 1 | cut -d' ' -f1)"
+            if [ "$registry_hash" = "$local_hash" ]; then
+              echo "@dynocap/sdk@${version} is already published with identical contents; skipping publish."
             else
-              echo "::error::@dynocap/sdk@${version} is already published with a different tarball (registry dist.shasum ${registry_shasum} != local ${local_shasum}). Refusing to overwrite."
+              echo "::error::@dynocap/sdk@${version} is already published with different contents (registry ${registry_hash} != local ${local_hash}). Refusing to overwrite."
               exit 1
             fi
           else
@@ -174,17 +183,26 @@ jobs:
       - name: Publish or confirm already published
         # npm pack/publish --prefix is unreliable (observed failing outright
         # on this package in local testing); cd into the package instead.
+        #
+        # Comparing compressed-tarball shasums (ours or dist.shasum) cannot
+        # work for this check: gzip embeds a timestamp in its header, so two
+        # packs of byte-identical files never produce the same .tgz bytes,
+        # confirmed by a real release where dist.shasum, our freshly packed
+        # tarball's shasum, and the downloaded tarball's shasum were three
+        # different values despite identical file contents. Compare the
+        # decompressed tar stream's hash instead, which is stable.
         run: |
           set -eu
           version="${GITHUB_REF_NAME#v}"
           tarball="$(cd sdk/mcp && npm pack --silent)"
-          local_shasum="$(shasum -a 256 "sdk/mcp/${tarball}" | cut -d' ' -f1)"
-          registry_shasum="$(npm view "@dynocap/mcp@${version}" dist.shasum 2>/dev/null || true)"
-          if [ -n "$registry_shasum" ]; then
-            if [ "$registry_shasum" = "$local_shasum" ]; then
-              echo "@dynocap/mcp@${version} is already published with an identical tarball; skipping publish."
+          local_hash="$(gunzip -c "sdk/mcp/${tarball}" | shasum -a 1 | cut -d' ' -f1)"
+          registry_tarball_url="$(npm view "@dynocap/mcp@${version}" dist.tarball 2>/dev/null || true)"
+          if [ -n "$registry_tarball_url" ]; then
+            registry_hash="$(curl -sL "$registry_tarball_url" | gunzip -c | shasum -a 1 | cut -d' ' -f1)"
+            if [ "$registry_hash" = "$local_hash" ]; then
+              echo "@dynocap/mcp@${version} is already published with identical contents; skipping publish."
             else
-              echo "::error::@dynocap/mcp@${version} is already published with a different tarball (registry dist.shasum ${registry_shasum} != local ${local_shasum}). Refusing to overwrite."
+              echo "::error::@dynocap/mcp@${version} is already published with different contents (registry ${registry_hash} != local ${local_hash}). Refusing to overwrite."
               exit 1
             fi
           else
