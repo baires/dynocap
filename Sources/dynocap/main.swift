@@ -66,6 +66,15 @@ struct Main {
                     stdoutFilter: TerminalSanitizer.forTerminal(STDOUT_FILENO, mode: .stream),
                     stderrFilter: TerminalSanitizer.forTerminal(STDERR_FILENO, mode: .stream))
             }
+        case .integrate(let client, let remove):
+            if !remove {
+                let report = diagnose(DoctorRequest(project: "."), invocation, args)
+                if !report.ok {
+                    print(try formatDoctorReport(report, output: invocation.output, arguments: args, style: style, verbose: invocation.verbose), terminator: "")
+                    exit(1)
+                }
+            }
+            print(try configureAgent(client, remove: remove, home: resolve(invocation).home))
         case .doctor(let request):
             try request.validate()
             let start = DispatchTime.now().uptimeNanoseconds

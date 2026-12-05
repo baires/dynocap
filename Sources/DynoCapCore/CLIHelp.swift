@@ -211,6 +211,13 @@ let cliCommandSpecs: [CLICommandSpec] = [
         allowsJSON: true
     ),
     CLICommandSpec(
+        path: ["integrate"], group: .primary, summary: "Connect a coding agent to DynoCap in this project.",
+        usage: "dynocap integrate <claude|codex|gemini> [--remove]",
+        flags: [CLIFlag(name: "--remove", value: nil, summary: "Remove this project registration.")],
+        examples: ["dynocap integrate codex", "dynocap integrate gemini --remove"],
+        discussion: "Run inside the project with dynocap-mcp on PATH. Setup checks this Mac with doctor before editing client configuration."
+    ),
+    CLICommandSpec(
         path: ["doctor"],
         group: .primary,
         summary: "Check that this Mac can run sandboxes, and repair what it can with --fix.",

@@ -174,6 +174,7 @@ public enum CLICommand: Equatable {
     case daemon
     case ps
     case ls
+    case integrate(AgentClient, remove: Bool)
     case doctor(DoctorRequest)
     case logs(LogsCommand)
     case managed(TaskCommand)

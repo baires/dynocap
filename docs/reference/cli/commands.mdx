@@ -13,6 +13,7 @@ Every exposed command, its output, and whether it accepts `--json`.
 | `dynocap runtime prepare` | primary  | Preparation result                         | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap clone`           | primary  | Creation result                            | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap ls`              | primary  | Sandbox and result listing                 | yes      | [JSON Schemas](json-schemas.mdx)                 |
+| `dynocap integrate`       | primary  | Project configuration status               | no       | Agent registration                               |
 | `dynocap doctor`          | primary  | Diagnostic report                          | yes      | [Troubleshoot](/how-to/troubleshoot-with-doctor) |
 | `dynocap logs`            | primary  | Replayed streams, or `--list` discovery    | no       | Content stream                                   |
 | `dynocap inspect`         | primary  | Inspection                                 | yes      | [JSON Schemas](json-schemas.mdx)                 |
@@ -34,6 +35,24 @@ Every exposed command, its output, and whether it accepts `--json`.
 ---
 
 ## Primary Workflow Commands
+
+### `dynocap integrate`
+
+From the project directory run one of:
+
+```sh
+dynocap integrate claude  # Claude Code, .mcp.json
+dynocap integrate codex   # OpenAI Codex, .codex/config.toml
+dynocap integrate gemini  # Gemini CLI, .gemini/settings.json
+```
+
+Install the matching `@dynocap/mcp` executable (`dynocap-mcp`) on the PATH used by both your terminal and client. Codex configuration editing also requires Python 3.11 or later. Registration runs the read-only doctor checks for this project. If they fail, review the suggested fixes before running them. Setup downloads nothing. The generated entry records this machine’s absolute project root and DynoCap home. Restart the client in this directory and approve the project MCP server when prompted. The root limits which local project paths the server can import. Task listing and task access still use the selected daemon home.
+
+For a local launcher built from this checkout or manual setup in other clients, follow the [MCP setup guide](../../how-to/configure-mcp-server.mdx).
+
+To try the connection, create a disposable Git project containing `answer.sh` with `echo 41`, and commit it. Register your client there. Ask it: “Use only DynoCap tools to start an offline task from this project. Run `test "$(sh answer.sh)" = 42` inside Linux, fix the script in the guest, rerun the check, show the diff and finish. Give me the exit status and verified patch path. Leave the host files alone.” Review the patch and run `git diff HEAD -- answer.sh` on the Mac to confirm the tracked script is unchanged. The client's own shell and editing tools still operate under its host permissions.
+
+Repeat setup to check the existing registration. Run the same command with `--remove` to disconnect. Edited or conflicting entries require manual review.
 
 ### `dynocap clone`
 
