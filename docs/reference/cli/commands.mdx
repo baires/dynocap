@@ -50,7 +50,7 @@ Install the matching `@dynocap/mcp` executable (`dynocap-mcp`) on the PATH used 
 
 For a local launcher built from this checkout or manual setup in other clients, follow the [MCP setup guide](../../how-to/configure-mcp-server.mdx).
 
-To try the connection, create a disposable Git project containing `answer.sh` with `echo 41`, and commit it. Register your client there. Ask it: “Use only DynoCap tools to start an offline task from this project. Run `test "$(sh answer.sh)" = 42` inside Linux, fix the script in the guest, rerun the check, show the diff and finish. Give me the exit status and verified patch path. Leave the host files alone.” Review the patch and run `git diff HEAD -- answer.sh` on the Mac to confirm the tracked script is unchanged. The client's own shell and editing tools still operate under its host permissions.
+To test the connection with a natural-language request and independently verify the exported patch, follow the [agent skill walkthrough](../../how-to/configure-mcp-server.mdx#try-the-agent-skill-with-a-failing-test).
 
 Repeat setup to check the existing registration. Run the same command with `--remove` to disconnect. Edited or conflicting entries require manual review.
 

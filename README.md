@@ -84,7 +84,7 @@ From your project, run `dynocap integrate claude` for Claude Code, `dynocap inte
 
 [`skills/dynocap`](skills/dynocap/SKILL.md) is an [Agent Skills](https://agentskills.io)
 skill that teaches a coding agent the task workflow, the network rules, and when
-to prefer MCP. It works with the CLI alone; MCP is optional.
+to prefer MCP. It also works with the CLI alone. Try the [failing-test walkthrough](docs/how-to/configure-mcp-server.mdx#try-the-agent-skill-with-a-failing-test) to see an agent return a verified patch from Linux.
 
 ```sh
 npx skills add baires/dynocap

@@ -15,13 +15,24 @@ compatibility: >
 
 # DynoCap
 
-DynoCap is a local Linux sandbox on a Mac. One daemon per user owns the guests. The CLI, the TypeScript SDK, and the MCP server all talk to that daemon. There is no host directory mount and no network device unless the user asks for one.
+DynoCap is a local Linux sandbox on a Mac. One daemon per DynoCap home owns the sandboxes. The CLI, the TypeScript SDK, and the MCP server all talk to that daemon. There is no host directory mount and no network device unless the user asks for one.
 
 ## When to use it
 
 Use a task when the work is a project: tests, installs, refactors, or an agent edit that should come back as a patch. Use a raw sandbox (`dynocap run`) only for a command that does not need the project tree.
 
 Do not use Docker, a host bind mount, or the user's checkout as the place untrusted commands run.
+
+## Walk a project task through to a result
+
+For “test this without touching my Mac,” use the connected MCP tools, or the corresponding CLI commands below. The daemon imports the host project into a disposable workspace and attaches a prepared, read-only runtime. The client's ordinary shell and editor still operate on the host.
+
+1. **Start** with `dynocap_task_start` and the absolute `projectPath` (CLI: `dynocap clone SOURCE NAME`). Use the default `none` network mode. Keep the returned task ID and runtime for the rest of the work.
+2. **Exec** with `dynocap_task_exec` using that ID as `name` (CLI: `dynocap exec NAME -- COMMAND`). Discover and run the project's check in `/workspace`. Record the exit code. If a fix was requested, edit through an exec in that same workspace and rerun the same check. For a test-only request, report the observed failure.
+3. **Diff** with `dynocap_diff` using the task ID as `name` (CLI: `dynocap diff NAME`). Read the patch and sensitive-path findings. If the patch includes unintended edits, correct them inside the task and repeat the check and diff. An empty diff is expected for a test-only run.
+4. **Finish** with `dynocap_task_finish` using the task ID as `id` (CLI: `dynocap finish NAME`) before the TTL expires, including after a failed check. A successful finish publishes the verified result on the host and destroys the sandbox. If finish fails, report the error and resolve it before claiming an export.
+
+Report the guest command and exit code, the change or empty diff, any sensitive-path findings, and the host patch path returned by finish. If an earlier exec failed, the finished task can have phase `failed` even after a passing rerun. Report both the phase and the final check’s exit code. Identify any actions taken directly on the Mac. Leave application of the patch to the developer. Result retention starts at task creation.
 
 ## Rules
 
@@ -35,7 +46,6 @@ Do not use Docker, a host bind mount, or the user's checkout as the place untrus
 ## CLI
 
 ```sh
-dynocap doctor --fix ./project
 dynocap clone ./project demo
 dynocap exec demo -- npm test
 dynocap diff demo
@@ -46,12 +56,7 @@ dynocap finish demo
 
 `clone` is offline unless you pass `--network filtered` or `--network nat`. After a filtered install is finished, a later clone with the same lockfile can install with no network device.
 
-For each task:
-
-1. Run `doctor --fix` on the project. Fix what it reports and run it again until it passes.
-2. `clone`, then `exec` the work. A non-zero exit is the guest command failing. Read stderr before retrying.
-3. `diff` and read the patch. If it is wrong, `exec` again in the same task and diff again.
-4. `finish` before the TTL runs out. Give the user the patch path it prints.
+If start reports a missing prerequisite, run `dynocap doctor ./project` on the host. Review its suggested repair with the user before downloading inputs.
 
 Also: `dynocap shell NAME`, `dynocap ls`, `dynocap inspect NAME`, `dynocap logs NAME`. Discard a live guest with `dynocap rm NAME --force`. Delete a kept result with `dynocap rm NAME --purge`.
 
@@ -94,7 +99,7 @@ const preview = await task.diff();
 const finished = await task.finish();
 ```
 
-`Task.start` talks to `~/.dynocap/daemon.sock` (mode `0600`). `result.exitCode` is the guest status. `finished.patchPath` is on the host. The guest is gone after `finish`.
+`Task.start` talks to `~/.dynocap/daemon.sock` (mode `0600`). `result.exitCode` is the guest status. `finished.resultDirectory` identifies the host result directory containing `changes.patch`. The guest is gone after `finish`.
 
 Link the package from this repo (`file:./sdk/typescript`) until it is published. A raw guest, with no project copy, is the `Sandbox` class: `Sandbox.create`, `exec`, `destroy`.
 
