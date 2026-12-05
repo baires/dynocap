@@ -1,6 +1,17 @@
 # A person creates the GitHub release. This workflow packs the Apple Silicon
 # archive, attests it, and uploads it to that release. It does not create the
 # release. The tag must be v{DynoCapInfo.version}.
+#
+# publish-sdk and publish-mcp then publish @dynocap/sdk and @dynocap/mcp to
+# npm using that same tag as the version, SDK before MCP, each verified by a
+# clean-room install before the next starts. Both use npm trusted publishing
+# (OIDC, no stored token): this requires the npm-publish GitHub Environment to
+# exist on this repository, and requires baires/dynocap plus this workflow
+# file's publish-sdk and publish-mcp jobs to already be registered as a
+# Trusted Publisher for each package on npmjs.com, under that package's
+# Settings. Trusted publishing cannot perform a package's first-ever publish:
+# a human with npm publish rights must claim @dynocap/sdk and @dynocap/mcp
+# with one manual `npm publish` before these jobs can run at all.
 
 name: Release
 
@@ -46,6 +57,109 @@ jobs:
             "dist/dynocap-darwin-arm64.tar.gz" \
             "dist/dynocap-darwin-arm64.tar.gz.sha256" \
             --clobber
+
+  publish-sdk:
+    needs: release
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Set the published version from the release tag
+        run: npm pkg set version="${GITHUB_REF_NAME#v}" --prefix sdk/typescript
+      - name: Install and build
+        run: |
+          npm ci --prefix sdk/typescript
+          npm run build --prefix sdk/typescript
+      - name: Publish or confirm already published
+        # npm pack/publish --prefix is unreliable (observed failing outright
+        # on this package in local testing); cd into the package instead.
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          tarball="$(cd sdk/typescript && npm pack --silent)"
+          local_shasum="$(shasum -a 256 "sdk/typescript/${tarball}" | cut -d' ' -f1)"
+          registry_shasum="$(npm view "@dynocap/sdk@${version}" dist.shasum 2>/dev/null || true)"
+          if [ -n "$registry_shasum" ]; then
+            if [ "$registry_shasum" = "$local_shasum" ]; then
+              echo "@dynocap/sdk@${version} is already published with an identical tarball; skipping publish."
+            else
+              echo "::error::@dynocap/sdk@${version} is already published with a different tarball (registry dist.shasum ${registry_shasum} != local ${local_shasum}). Refusing to overwrite."
+              exit 1
+            fi
+          else
+            (cd sdk/typescript && npm publish)
+          fi
+      - name: Verify the published package from a clean consumer
+        run: node scripts/smoke/verify-packed-tarballs.mjs --registry --sdk-only "${GITHUB_REF_NAME#v}"
+
+  publish-mcp:
+    needs: publish-sdk
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Set the published version and dependency from the release tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          npm pkg set version="${version}" --prefix sdk/mcp
+          npm pkg set dependencies.@dynocap/sdk="${version}" --prefix sdk/mcp
+      - name: Wait for @dynocap/sdk to resolve from the registry
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          for attempt in 1 2 3 4 5 6; do
+            if npm view "@dynocap/sdk@${version}" version >/dev/null 2>&1; then
+              exit 0
+            fi
+            echo "@dynocap/sdk@${version} not yet visible on the registry, retrying…"
+            sleep 10
+          done
+          echo "::error::@dynocap/sdk@${version} never became visible on the registry."
+          exit 1
+      - name: Install and build against the published SDK
+        # npm ci installs exactly what the lockfile says and would silently
+        # keep resolving the sibling file: dependency committed there for
+        # local development. This build must prove sdk/mcp builds against
+        # the real, just-published @dynocap/sdk, so it re-resolves instead
+        # of trusting the lockfile.
+        run: |
+          npm install --prefix sdk/mcp --no-save --no-package-lock
+          npm run build --prefix sdk/mcp
+      - name: Publish or confirm already published
+        # npm pack/publish --prefix is unreliable (observed failing outright
+        # on this package in local testing); cd into the package instead.
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          tarball="$(cd sdk/mcp && npm pack --silent)"
+          local_shasum="$(shasum -a 256 "sdk/mcp/${tarball}" | cut -d' ' -f1)"
+          registry_shasum="$(npm view "@dynocap/mcp@${version}" dist.shasum 2>/dev/null || true)"
+          if [ -n "$registry_shasum" ]; then
+            if [ "$registry_shasum" = "$local_shasum" ]; then
+              echo "@dynocap/mcp@${version} is already published with an identical tarball; skipping publish."
+            else
+              echo "::error::@dynocap/mcp@${version} is already published with a different tarball (registry dist.shasum ${registry_shasum} != local ${local_shasum}). Refusing to overwrite."
+              exit 1
+            fi
+          else
+            (cd sdk/mcp && npm publish)
+          fi
+      - name: Verify the published package from a clean consumer
+        run: node scripts/smoke/verify-packed-tarballs.mjs --registry "${GITHUB_REF_NAME#v}" "${GITHUB_REF_NAME#v}"
 
   notify-homebrew-tap:
     needs: release

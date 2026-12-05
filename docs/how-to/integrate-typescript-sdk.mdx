@@ -14,19 +14,13 @@ The SDK communicates directly with the local user daemon over UNIX domain socket
 
 ## Installation
 
-Within the `dynocap` repository or a local workspace linking the package:
-
-```json
-{
-  "dependencies": {
-    "@dynocap/sdk": "file:./sdk/typescript"
-  }
-}
-```
-
 ```sh
-npm install
+npm install @dynocap/sdk
 ```
+
+Requires Node 20+ and a prepared `dynocap` daemon on the host (`dynocap doctor --fix`).
+
+Working from a checkout of the `dynocap` repository instead? `sdk/typescript` and `sdk/mcp` are plain siblings there, not an npm workspace: build the SDK first (`npm run build --prefix sdk/typescript`), and `sdk/mcp` picks it up automatically via its own `file:../typescript` dependency.
 
 ---
 

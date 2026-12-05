@@ -16,11 +16,9 @@ DynoCap includes a first-party MCP server package (`@dynocap/mcp`) that exposes 
 
 1. DynoCap CLI installed (`brew install baires/tap/dynocap`, the curl installer, or `./scripts/build-macos.sh` from a checkout).
 2. The runtime your projects use, prepared with `dynocap doctor --fix ./project` (or `--runtime python:3.14`, for example). When a task omits `runtimes`, DynoCap picks one from the project's files, the same way `clone` does, and falls back to `shell:1` (bash, git, ssh). The task result reports the runtime used.
-3. Build the TypeScript packages:
-   ```sh
-   npm run typecheck
-   npm run --prefix sdk/mcp build
-   ```
+3. Node 20+ to run the MCP server itself (`npx @dynocap/mcp`, no install step required).
+
+Working from a checkout instead of `npx`? Build the package first (`npm run typecheck && npm run --prefix sdk/mcp build`) and point your client at `node` with the absolute path to `sdk/mcp/dist/bin.js`, as shown in the alternative config for each client below.
 
 ---
 
@@ -49,8 +47,8 @@ Add DynoCap to your Claude Desktop configuration file:
 {
   "mcpServers": {
     "dynocap": {
-      "command": "node",
-      "args": ["/Users/YOUR_USER/playground/dynocap/sdk/mcp/dist/bin.js"],
+      "command": "npx",
+      "args": ["-y", "@dynocap/mcp"],
       "env": {
         "DYNOCAP_MCP_ALLOW_FILTERED": "1",
         "DYNOCAP_MCP_ROOTS": "/Users/YOUR_USER/code"
@@ -61,6 +59,8 @@ Add DynoCap to your Claude Desktop configuration file:
 ```
 
 Restart Claude Desktop. You will see the DynoCap tools appear in the hammer icon list.
+
+Working from a checkout instead? Replace `command`/`args` with `"command": "node"` and `"args": ["/Users/YOUR_USER/playground/dynocap/sdk/mcp/dist/bin.js"]`.
 
 ---
 
@@ -73,7 +73,7 @@ To configure Cursor to use DynoCap:
 3. Set:
    - **Name:** `dynocap`
    - **Type:** `command`
-   - **Command:** `node /Users/YOUR_USER/playground/dynocap/sdk/mcp/dist/bin.js`
+   - **Command:** `npx -y @dynocap/mcp` (or, from a checkout, `node /Users/YOUR_USER/playground/dynocap/sdk/mcp/dist/bin.js`)
 
 ---
 
@@ -85,8 +85,8 @@ In Cline/Roo-Code MCP settings:
 {
   "mcpServers": {
     "dynocap": {
-      "command": "node",
-      "args": ["/Users/YOUR_USER/playground/dynocap/sdk/mcp/dist/bin.js"],
+      "command": "npx",
+      "args": ["-y", "@dynocap/mcp"],
       "env": {
         "DYNOCAP_MCP_ALLOW_FILTERED": "1"
       }
