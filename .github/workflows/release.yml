@@ -73,6 +73,12 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      - name: Update npm to a version that supports trusted publishing
+        # The npm bundled with Node 22 predates OIDC trusted publishing
+        # (added in npm 11.5.1). Without it, npm publish does not request or
+        # attach an OIDC token at all, and silently attempts an
+        # unauthenticated publish instead of failing loudly about it.
+        run: npm install -g npm@latest
       - name: Set the published version from the release tag
         run: npm pkg set version="${GITHUB_REF_NAME#v}" --prefix sdk/typescript
       - name: Install and build
@@ -114,6 +120,12 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      - name: Update npm to a version that supports trusted publishing
+        # The npm bundled with Node 22 predates OIDC trusted publishing
+        # (added in npm 11.5.1). Without it, npm publish does not request or
+        # attach an OIDC token at all, and silently attempts an
+        # unauthenticated publish instead of failing loudly about it.
+        run: npm install -g npm@latest
       - name: Set the published version and dependency from the release tag
         run: |
           version="${GITHUB_REF_NAME#v}"
