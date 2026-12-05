@@ -1,0 +1,39 @@
+# Creates the GitHub release right after the chore: release vX.Y.Z pull
+# request (opened by version-pr.yml from release/next) merges into main.
+# Reads the version from Sources/DynoCapCore/Support.swift and tags it
+# vX.Y.Z, which is what release.yml's `on: release: types: [published]`
+# trigger needs to package the CLI and publish the npm packages. Does
+# nothing on any other push to main, including a manual version edit that
+# did not go through the release/next pull request.
+
+name: Auto release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    if: contains(github.event.head_commit.message, 'Merge pull request') && contains(github.event.head_commit.message, 'from baires/release/next')
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Create the release for the version this merge set
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version="$(sed -n 's/.*public static let version = "\([^"]*\)".*/\1/p' Sources/DynoCapCore/Support.swift)"
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release ${tag} already exists; nothing to do."
+            exit 0
+          fi
+          gh release create "$tag" --title "$tag" --generate-notes

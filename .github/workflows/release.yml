@@ -1,6 +1,8 @@
-# A person creates the GitHub release. This workflow packs the Apple Silicon
-# archive, attests it, and uploads it to that release. It does not create the
-# release. The tag must be v{DynoCapInfo.version}.
+# auto-release.yml creates the GitHub release once the chore: release
+# pull request merges to main (or a person creates one by hand). This
+# workflow packs the Apple Silicon archive, attests it, and uploads it to
+# that release. It does not create the release itself. The tag must be
+# v{DynoCapInfo.version}.
 #
 # publish-sdk and publish-mcp then publish @dynocap/sdk and @dynocap/mcp to
 # npm using that same tag as the version, SDK before MCP, each verified by a
