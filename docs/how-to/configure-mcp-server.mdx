@@ -1,32 +1,49 @@
 ---
 title: "Configure the Model Context Protocol (MCP) Server"
-description: "How to connect DynoCap's MCP server to Claude Desktop, Cursor, and Cline to empower LLMs with safe, local sandboxes."
+description: "Register DynoCap in Claude Code, OpenAI Codex, or Gemini CLI for one project, or configure another stdio MCP client manually."
 sidebar_position: 5
 ---
 
 # Configure the MCP Server
 
-The **Model Context Protocol (MCP)** enables AI coding assistants like Claude Desktop, Cursor, and Cline to call local tools.
+Use the coding client on the same Apple Silicon Mac as the DynoCap daemon. The client calls DynoCap over stdio. Task commands run in a Linux guest, and finishing the task exports a patch for review.
 
-DynoCap includes a first-party MCP server package (`@dynocap/mcp`) that exposes tools for starting tasks, executing commands in an isolated Linux microVM, inspecting diffs, and exporting patches.
+## Prepare the host
 
----
+Use a signed CLI that lists `integrate` in `dynocap help integrate`. Run `dynocap doctor .` from the project you want to import. Review any suggested repairs before running `dynocap doctor --fix .`, which may download a guest image or runtime inputs.
 
-## Prerequisites
+Both the terminal and the coding client need Node 20+ and the matching `dynocap-mcp` launcher on PATH. If you already have them, skip to registration. To build the launcher from this repository, run the following from the checkout after [building the signed CLI](../tutorials/getting-started.mdx). The npm install steps may download dependencies.
 
-1. DynoCap CLI installed (`brew install baires/tap/dynocap`, the curl installer, or `./scripts/build-macos.sh` from a checkout).
-2. The runtime your projects use, prepared with `dynocap doctor --fix ./project` (or `--runtime python:3.14`, for example). When a task omits `runtimes`, DynoCap picks one from the project's files, the same way `clone` does, and falls back to `shell:1` (bash, git, ssh). The task result reports the runtime used.
-3. Node 20+ to run the MCP server itself (`npx @dynocap/mcp`, no install step required).
+```sh
+npm ci --prefix sdk/typescript
+npm ci --prefix sdk/mcp
+npm run typecheck
+chmod +x sdk/mcp/dist/bin.js
+ln -sf "$PWD/sdk/mcp/dist/bin.js" .build/release/dynocap-mcp
+export PATH="$PWD/.build/release:$PATH"
+```
 
-Working from a checkout instead of `npx`? Build the package first (`npm run typecheck && npm run --prefix sdk/mcp build`) and point your client at `node` with the absolute path to `sdk/mcp/dist/bin.js`, as shown in the alternative config for each client below.
+Start your client from that shell to inherit PATH. Codex registration also uses Python 3.11+ (`python3`) to preserve existing TOML settings.
 
----
+## Register a project
+
+Change into the project you want the agent to work on. Choose the row for your client.
+
+| Client       | Run on the Mac             | Project file            |
+| ------------ | -------------------------- | ----------------------- |
+| Claude Code  | `dynocap integrate claude` | `.mcp.json`             |
+| OpenAI Codex | `dynocap integrate codex`  | `.codex/config.toml`    |
+| Gemini CLI   | `dynocap integrate gemini` | `.gemini/settings.json` |
+
+Registration checks host readiness, then adds a server named `dynocap`. The entry contains the absolute local project root and DynoCap home. Repeating setup preserves a matching entry and unrelated servers. If a different entry already uses that name, review it before retrying. Registration itself downloads nothing.
+
+Reopen the client in this project, accept its project trust or MCP approval prompt if shown, and check its tool list for `dynocap_task_start`. To exercise the connection, follow the [failing-test walkthrough](../reference/cli/commands.mdx#dynocap-integrate). To disconnect, run the same registration command with `--remove` from the same project and DynoCap home.
 
 ## MCP Server Security Policies
 
 By default, `@dynocap/mcp` enforces strict security boundaries:
 
-- **Offline Only by Default:** The LLM cannot allocate network interfaces or connect to external hosts.
+- **Offline Only by Default:** Guest tasks start without a network interface.
 - **Opt-in Network Modes:** You must explicitly enable network flags via environment variables when launching the server:
   - `DYNOCAP_MCP_ALLOW_FILTERED=1`: Permits HTTPS access to the task runtime's package registry (`registry.npmjs.org` for node, `pypi.org` and `files.pythonhosted.org` for python, `proxy.golang.org` and `sum.golang.org` for go, and none for `shell:1`) and, for a repository URL, that URL's host.
   - `DYNOCAP_MCP_ALLOW_NAT=1`: Permits unrestricted outbound NAT connectivity.
@@ -37,81 +54,40 @@ Filtered egress limits destinations, not what leaves: the registries and Git hos
 
 ---
 
-## Connecting to Claude Desktop
+## Manual setup for other clients
 
-Add DynoCap to your Claude Desktop configuration file:
-
-📁 `~/Library/Application Support/Claude/claude_desktop_config.json`:
+Claude Desktop, Cursor, Cline, and Roo Code can launch the same stdio server through their MCP settings. For Claude Desktop, merge the entry below into `~/Library/Application Support/Claude/claude_desktop_config.json`. For clients with a settings form, enter the command and environment from the example. Replace both paths with absolute paths on your Mac.
 
 ```json
 {
   "mcpServers": {
     "dynocap": {
-      "command": "npx",
-      "args": ["-y", "@dynocap/mcp"],
+      "command": "/absolute/path/to/dynocap-mcp",
       "env": {
-        "DYNOCAP_MCP_ALLOW_FILTERED": "1",
-        "DYNOCAP_MCP_ROOTS": "/Users/YOUR_USER/code"
+        "DYNOCAP_MCP_ROOTS": "/absolute/path/to/project"
       }
     }
   }
 }
 ```
 
-Restart Claude Desktop. You will see the DynoCap tools appear in the hammer icon list.
-
-Working from a checkout instead? Replace `command`/`args` with `"command": "node"` and `"args": ["/Users/YOUR_USER/playground/dynocap/sdk/mcp/dist/bin.js"]`.
-
----
-
-## Connecting to Cursor
-
-To configure Cursor to use DynoCap:
-
-1. Open **Cursor Settings** -> **Features** -> **MCP Servers**.
-2. Click **+ Add New MCP Server**.
-3. Set:
-   - **Name:** `dynocap`
-   - **Type:** `command`
-   - **Command:** `npx -y @dynocap/mcp` (or, from a checkout, `node /Users/YOUR_USER/playground/dynocap/sdk/mcp/dist/bin.js`)
-
----
-
-## Connecting to Cline / Roo-Code
-
-In Cline/Roo-Code MCP settings:
-
-```json
-{
-  "mcpServers": {
-    "dynocap": {
-      "command": "npx",
-      "args": ["-y", "@dynocap/mcp"],
-      "env": {
-        "DYNOCAP_MCP_ALLOW_FILTERED": "1"
-      }
-    }
-  }
-}
-```
-
----
+Restart the client and check for the DynoCap tools. The root limits local project imports. Other tasks in the same daemon home can still appear in task listings. The client's own shell and editor tools retain their host permissions.
 
 ## Available MCP Tools
 
 Once connected, your AI assistant can use the following tools:
 
-| MCP Tool              | Purpose                                                                 |
-| :-------------------- | :---------------------------------------------------------------------- |
-| `dynocap_task_start`  | Imports a project tree or Git URL into an isolated task sandbox.        |
-| `dynocap_task_exec`   | Runs a shell command inside the task's `/workspace`. Streams output.    |
-| `dynocap_diff`        | Previews unified Git diffs of modifications made by the agent.          |
-| `dynocap_task_finish` | Shuts down the sandbox and saves the verified patch and execution logs. |
-| `dynocap_ls`          | Lists active sandboxes and retained task records.                       |
-| `dynocap_rm`          | Destroys sandboxes or purges retained task directories.                 |
-| `dynocap_run`         | Boots a raw Linux sandbox without a project tree.                       |
-| `dynocap_exec`        | Executes a command inside a raw sandbox.                                |
-| `dynocap_destroy`     | Destroys a raw sandbox.                                                 |
+| MCP Tool              | Purpose                                                          |
+| :-------------------- | :--------------------------------------------------------------- |
+| `dynocap_task_start`  | Imports a project tree or Git URL into an isolated task sandbox. |
+| `dynocap_task_exec`   | Runs a guest command in `/workspace` and returns bounded output. |
+| `dynocap_diff`        | Previews unified Git diffs of modifications made by the agent.   |
+| `dynocap_task_finish` | Exports the verified patch and logs, then destroys the guest.    |
+| `dynocap_ls`          | Lists active sandboxes and retained task records.                |
+| `dynocap_rm`          | Destroys sandboxes or purges retained task directories.          |
+| `dynocap_run`         | Boots a raw Linux sandbox without a project tree.                |
+| `dynocap_exec`        | Executes a command inside a raw sandbox.                         |
+| `dynocap_destroy`     | Destroys a raw sandbox.                                          |
 
 ---
 
@@ -121,4 +97,4 @@ You can prompt your assistant like this:
 
 > _"Clone `./my-web-app` into a DynoCap sandbox named `feature-auth`. Run `npm test` inside the sandbox to make sure it's green. Then implement OAuth token validation in `src/auth.js`, verify the tests pass, show me the diff preview, and finish the task."_
 
-The assistant will autonomously invoke `dynocap_task_start`, `dynocap_task_exec`, `dynocap_diff`, and `dynocap_task_finish` safely within the Linux microVM.
+The expected tool sequence is `dynocap_task_start`, `dynocap_task_exec`, `dynocap_diff`, and `dynocap_task_finish` through the local MCP server.

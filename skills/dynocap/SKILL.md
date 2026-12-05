@@ -3,7 +3,8 @@ name: dynocap
 description: >
   Run work in a local DynoCap Linux sandbox on macOS. Use when the user wants a
   disposable guest, a copied project, a verified patch, or to run untrusted
-  commands, tests, or installs away from the host checkout, or when the DynoCap
+  commands, tests, or installs away from the host checkout, or when the
+  user asks to connect their coding client to DynoCap, or when the DynoCap
   CLI, @dynocap/sdk, or DynoCap MCP tools (dynocap_task_start,
   dynocap_task_exec, dynocap_diff, dynocap_task_finish) are available.
 license: Apache-2.0
@@ -56,7 +57,9 @@ Also: `dynocap shell NAME`, `dynocap ls`, `dynocap inspect NAME`, `dynocap logs 
 
 ## MCP
 
-If the DynoCap MCP tools are connected, prefer them over shelling out.
+Use the connected DynoCap tools for guest work. If they are missing and the user asked to run a task, use the CLI workflow above. If the user asked to connect a client, run `dynocap integrate claude` (Claude Code), `dynocap integrate codex` (OpenAI Codex), or `dynocap integrate gemini` (Gemini CLI) on the Mac from the intended project. Setup needs `dynocap-mcp` on PATH. For a missing launcher, use the [checkout setup guide](https://dynocap.dev/docs/how-to/configure-mcp-server).
+
+Follow the doctor diagnostics if setup fails. Reopen the client in the project and verify it exposes `dynocap_task_start`. To disconnect, repeat the command with `--remove`. Only commands submitted through the guest execution tools run in Linux. The client’s own shell and editor still act on the host.
 
 | Tool                                                              | Use                                                                           |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------- |

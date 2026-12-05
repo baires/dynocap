@@ -221,7 +221,7 @@ export const guides = [
   },
   {
     title: "Hand it to an agent",
-    text: "Point Cursor, Claude, or Cline at the local MCP server.",
+    text: "Connect Claude Code, OpenAI Codex, or Gemini CLI to your project.",
     href: "/docs/how-to/configure-mcp-server",
   },
 ];

@@ -130,14 +130,14 @@ const task = await Task.open("my-task", { requireOffline: true });
 
 ### Model Context Protocol (MCP) Server
 
-To protect developers, the `@dynocap/mcp` server rejects `nat` and `filtered` commands by default. You must explicitly start the MCP server with environment variables enabling them:
+To protect developers, the `@dynocap/mcp` server rejects `nat` and `filtered` commands by default. To enable either mode, set the corresponding variable in the server launch environment. These examples use the local launcher from the [MCP setup guide](configure-mcp-server.mdx).
 
 ```sh
 # Enable filtered network mode for agents
-DYNOCAP_MCP_ALLOW_FILTERED=1 npx @dynocap/mcp
+DYNOCAP_MCP_ALLOW_FILTERED=1 dynocap-mcp
 
 # Enable unrestricted NAT mode
-DYNOCAP_MCP_ALLOW_NAT=1 npx @dynocap/mcp
+DYNOCAP_MCP_ALLOW_NAT=1 dynocap-mcp
 ```
 
 If an LLM requests a sandbox with `network: "nat"` and the flag is not set, the tool returns:

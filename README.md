@@ -76,6 +76,10 @@ export PATH="$PWD/.build/release:$PATH"
 checkout. A source tree has no bundled guest image, so `dynocap doctor --fix`
 builds one with Go. See [Build and run](#build-and-run) for a raw sandbox.
 
+### Connect a coding agent
+
+From your project, run `dynocap integrate claude` for Claude Code, `dynocap integrate codex` for OpenAI Codex, or `dynocap integrate gemini` for Gemini CLI. Restart the client there and look for `dynocap_task_start`. Use the same command with `--remove` to disconnect. For prerequisites, a local launcher, or manual setup in other clients, see the [MCP setup guide](docs/how-to/configure-mcp-server.mdx).
+
 ### Agent skill
 
 [`skills/dynocap`](skills/dynocap/SKILL.md) is an [Agent Skills](https://agentskills.io)
@@ -405,7 +409,9 @@ resizing, Ctrl-C, TTL warnings and expiry, and host terminal restoration after
 every exit path. `test-journey-macos.py` follows the [quick start](#quick-start)
 with `testdata/journey-project`: doctor, preparation, a networked install, an
 offline sandbox, exec, shell, logs, diff, finish, applying the patch, and
-cleanup, checking that the source checkout is unchanged. Both prepare a node:24
+cleanup, checking that the source checkout is unchanged. The default journey also
+uses Python 3.11+ and the built MCP server to exercise Claude Code, Codex and
+Gemini CLI project registrations against real guests. Both prepare a node:24
 runtime (seeded from `~/.dynocap/cache`) and need internet for verified inputs
 and the npm registry. `validate-runtime-task.py` prepares each runtime, warms
 its dependency seed under filtered egress, checks that only that runtime's
