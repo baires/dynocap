@@ -101,6 +101,8 @@ Pull request titles are Conventional Commits. The bump is the title: `fix` is a 
 
 A push to `main` opens or updates `chore: release vX.Y.Z`, which writes that version into `DynoCapInfo.version`. Merging it does not publish. Create the GitHub release `vX.Y.Z` yourself after that commit is on `main`. The release workflow then packs the Apple Silicon archive, attests it, uploads it to the release you created, and updates the Homebrew formula.
 
+After the release workflow installs and smoke-tests the published npm packages, its registry job renders [the MCP manifest](sdk/mcp/server.json) with the release version, checks the published package’s `mcpName`, and publishes using GitHub OIDC. It reads the version back from the official registry and repeats the clean-consumer stdio check. Rerunning the job verifies an identical listing or fails on conflicting metadata. See [MCP installation and discovery](docs/how-to/configure-mcp-server.mdx#install-from-npm-or-find-the-registry-listing).
+
 ## Quick start
 
 After `dynocap` is on your PATH, the repository workflow below is the same one

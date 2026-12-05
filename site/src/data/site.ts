@@ -3,7 +3,7 @@
 // - Homebrew installs baires/tap/dynocap from github.com/baires/homebrew-tap.
 // - /install.sh serves scripts/install.sh. The curl command uses the production domain.
 // - Source build remains ./scripts/build-macos.sh from a checkout.
-// - @dynocap/sdk and @dynocap/mcp ship in this repository. They are not on the public npm registry.
+// - @dynocap/sdk and @dynocap/mcp ship in this repository. Release CI publishes matching versions to npm.
 // - Timings are medians from docs/research/boot-time.md, one Apple Silicon Mac, 13 Nov 2026.
 //   They apply after the daemon is up and the guest image or runtime is already prepared.
 

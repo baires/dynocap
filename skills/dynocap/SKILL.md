@@ -40,7 +40,7 @@ Report the guest command and exit code, the change or empty diff, any sensitive-
 - Offline is the default. `filtered` is HTTPS to that runtime's registry only. `nat` is open outbound. Ask before either.
 - The workspace is a copy. Never tell the user their checkout was edited. `finish` exports a patch. The user applies it.
 - TTL starts at creation, includes boot, and activity does not extend it. Default is 30 minutes. Unexported work is discarded at expiry.
-- `@dynocap/sdk` and `@dynocap/mcp` ship in this repository. They are not on the public npm registry. Do not invent an `npm install` for them.
+- `@dynocap/sdk` and `@dynocap/mcp` ship in this repository. For a released CLI, use the matching published npm versions.
 - The install lines are `brew install baires/tap/dynocap` and `npx skills add baires/dynocap`. That Homebrew command trusts the formula. Mention `brew trust --formula baires/tap/dynocap` only when the user wants the short name `dynocap` for a later upgrade, or when Homebrew asks for it. If `dynocap` is not on `PATH`, say so and point at that tap. A source build (`./scripts/build-macos.sh`) is the fallback from a checkout.
 
 ## CLI
@@ -101,7 +101,7 @@ const finished = await task.finish();
 
 `Task.start` talks to `~/.dynocap/daemon.sock` (mode `0600`). `result.exitCode` is the guest status. `finished.resultDirectory` identifies the host result directory containing `changes.patch`. The guest is gone after `finish`.
 
-Link the package from this repo (`file:./sdk/typescript`) until it is published. A raw guest, with no project copy, is the `Sandbox` class: `Sandbox.create`, `exec`, `destroy`.
+Use the matching `@dynocap/sdk` release, or link `file:./sdk/typescript` when testing checkout changes. A raw guest, with no project copy, is the `Sandbox` class: `Sandbox.create`, `exec`, `destroy`.
 
 ## Words
 

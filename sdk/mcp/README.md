@@ -7,6 +7,8 @@ speaking the daemon socket itself. Install and prepare the `dynocap` CLI on
 the host first — see the
 [getting started guide](https://github.com/baires/dynocap/blob/main/docs/tutorials/getting-started.mdx).
 
+Install the release matching your signed CLI on the local Apple Silicon Mac, for example `npm install --global @dynocap/mcp@0.4.0`. Prepare the project runtime with `dynocap doctor --fix .`. Registry-enabled releases use the official MCP Registry name `io.github.baires/dynocap`.
+
 ## Connect a client
 
 With Node 20+, the signed DynoCap CLI, a prepared runtime, and the matching `dynocap-mcp` launcher on PATH, run the command for your coding client from the project directory:

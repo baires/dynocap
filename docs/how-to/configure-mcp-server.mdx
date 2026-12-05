@@ -25,6 +25,20 @@ export PATH="$PWD/.build/release:$PATH"
 
 Start your client from that shell to inherit PATH. Codex registration also uses Python 3.11+ (`python3`) to preserve existing TOML settings.
 
+## Install from npm or find the registry listing
+
+On the Mac that runs the signed DynoCap CLI, prepare the project runtime with `dynocap doctor --fix .`. Install the MCP package version matching your CLI. For example, for the 0.4.0 release:
+
+```sh
+npm install --global @dynocap/mcp@0.4.0
+```
+
+A stdio client can also launch `npx -y @dynocap/mcp@0.4.0` with `DYNOCAP_MCP_ROOTS` set to the absolute project path. The first launch may download the package. The project registration commands below require a CLI version that includes `integrate`.
+
+The official MCP Registry name is `io.github.baires/dynocap`. After the first registry-enabled release, its version record identifies the npm package, exact version and stdio transport. Direct npm installation works while listing publication is pending. [Official version lookup](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.baires%2Fdynocap/versions/latest)
+
+The GitHub MCP catalog has its own discovery process. Catalog visibility is unconfirmed. [GitHub MCP catalog](https://github.com/mcp)
+
 ## Register a project
 
 Change into the project you want the agent to work on. Choose the row for your client.
