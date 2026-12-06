@@ -21,7 +21,7 @@ export const site = {
 
 export const hero = {
   title: "Give your coding agent its own Linux machine.",
-  lede: "Each task gets a fresh microVM on your Mac, with its own kernel, no network, and no host folders mounted. It is ready in 299 ms, sized to the job, and hands back a patch you review before anything touches your checkout.",
+  lede: "A fresh microVM for every task, ready in 299 ms, with no network and no host folders mounted. Review the patch before anything touches your checkout.",
 };
 
 export const worktreeComparison = {
@@ -69,22 +69,61 @@ export const demo = {
   ],
 };
 
+// baseline -> fork (per candidate, concurrent) -> compare -> export. The multi-candidate
+// extension of the single-task workflow above, same shape, same four-step lifecycle.
+export const compare = [
+  {
+    title: "Freeze a baseline",
+    command: "dynocap baseline eval.json",
+    text: "Captures the project once, from a manifest listing the check and every candidate patch.",
+  },
+  {
+    title: "Fork each candidate",
+    command: "dynocap fork $id patch-a patch-b patch-c",
+    text: "Runs the same check against each patch, in its own guest, at the same time.",
+  },
+  {
+    title: "Compare outcomes",
+    command: "dynocap compare patch-a patch-b patch-c",
+    text: "Reports what happened to each: passed, failed the check, or did not apply.",
+  },
+];
+
+export const candidateOutcomes = [
+  {
+    name: "patch-a",
+    outcome: "passed",
+    detail: "Applied. Check found the expected value.",
+  },
+  {
+    name: "patch-b",
+    outcome: "check_failed",
+    detail: "Applied. Check found the wrong value.",
+  },
+  {
+    name: "patch-c",
+    outcome: "patch_rejected",
+    detail: "Expected a different starting line.",
+  },
+];
+
 export const installation = {
   brew: "brew install baires/tap/dynocap",
   curl: "curl -fsSL https://dynocap.dev/install.sh | sh",
   source: './scripts/build-macos.sh\nexport PATH="$PWD/.build/release:$PATH"',
+  skill: "npx skills add baires/dynocap",
   placeholder: false,
 };
 
 export const setup = [
   {
     title: "Install DynoCap",
-    text: "Homebrew installs the CLI and its companions, and this command trusts the formula. For a later short-name upgrade, run brew trust --formula baires/tap/dynocap. Prefer another route? Use curl or build from source.",
+    text: "Homebrew installs the CLI and its companions.",
     command: installation.brew,
   },
   {
     title: "Prepare your project",
-    text: "Replace the path with your project. Doctor builds the guest image, prepares the detected runtime, and checks the daemon.",
+    text: "Doctor builds the guest image and prepares the detected runtime.",
     command: "cd ~/code/my-app\ndynocap doctor --fix",
   },
 ];
@@ -167,22 +206,22 @@ export const controls = [
   {
     flag: "--runtime node:24",
     title: "Toolchain",
-    text: "Node, Python, Go, or a plain shell, detected from your project files and attached read-only.",
+    text: "Detected from your project, attached read-only.",
   },
   {
     flag: "--cpus 4 --memory 4096",
     title: "Resources",
-    text: "Virtual CPUs and RAM for each task, so a heavy build gets room and a quick check stays small.",
+    text: "Sized per task, from a quick check to a heavy build.",
   },
   {
     flag: "--network filtered",
     title: "Network",
-    text: "Off by default. Filtered allows HTTPS to the runtime’s registry and Git host only. NAT opens outbound access when a task truly needs it.",
+    text: "Off by default. Filtered or NAT when a task needs it.",
   },
   {
     flag: "--ttl 900",
     title: "Lifetime",
-    text: "30 seconds to 24 hours, counted from creation. Activity never extends it, so nothing lingers.",
+    text: "30 seconds to 24 hours. Nothing lingers.",
   },
 ];
 
@@ -197,6 +236,7 @@ export const runtimes = [
 export const nav = [
   { href: "/#speed", label: "Speed" },
   { href: "/#isolation", label: "Isolation" },
+  { href: "/#compare", label: "Compare" },
   { href: "/#agents", label: "Agents" },
   { href: "/#install", label: "Get started" },
   { href: "/docs", label: "Docs" },

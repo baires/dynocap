@@ -17,6 +17,8 @@ Audience: experienced developers and frequent coding-agent users. The page is a 
 
 Approved narrative (revised 15 Nov 2026): outcome + qualified 299 ms claim → speed → isolation → control → MCP + skill → CLI/SDK → setup → get started. Speed, isolation, and control each get their own composition so the page sells why before asking for an install.
 
+Revised 6 Dec 2026: cut section ledes, captions, and inline notes to one clause each; moved operational detail (brew trust, doctor timing specifics) to docs. Added a **Compare** section between Control and Agents: candidate evaluation (baseline → fork ×N → compare → export) as the multi-candidate extension of the hero's single-task lifecycle, reusing the `.boundary` two-column pattern from Isolation for candidate/outcome rows instead of a new component. Replaced the stale "a public npm install is not available yet" line in Agents with the live `@dynocap/sdk` / `@dynocap/mcp` npm packages per ROADMAP.md item 1.
+
 User steering: lead installation with Homebrew, show curl and source as alternatives, even before publishing the release channels.
 
 Concept alternatives (originality / fit / feasibility / portability, lower portability is better):
@@ -92,6 +94,9 @@ ISOLATION  [claim                             | lede + security link]
 CONTROL    [claim                             | lede]
            [one real clone command, flags underlined in accent]
            [runtime | resources | network | lifetime]
+COMPARE    [claim                             | lede]
+           [baseline | fork ×N | compare, three steps across]
+           [candidate | outcome, boundary-style two-column rows]
 AGENTS     [MCP tools + setup                 | skill rules + source file]
            [terminal | purpose | reference link], then SDK
 SETUP      [initial preparation explanation   | installation guide]
@@ -108,7 +113,11 @@ Preserve the existing black/amber, Switzer/Plex identity. Keep the lifecycle in 
 
 ## Copy limits and evidence
 
-The user explicitly chose the intended release experience: Homebrew is primary, curl and source builds are alternatives. The Homebrew command is `brew install baires/tap/dynocap` (github.com/baires/homebrew-tap). https://dynocap.dev/install.sh is the curl command, and the site serves `scripts/install.sh` at `/install.sh`. The source build remains `./scripts/build-macos.sh` from a checkout. Do not invent a published skill installer. Start source snippets from an existing DynoCap source checkout and link the full prerequisite guide. Doctor's first preparation downloads verified inputs and may take minutes; do not imply first installation takes milliseconds. The hero example runs uname rather than assuming project dependencies exist.
+The user explicitly chose the intended release experience: Homebrew is primary, curl and source builds are alternatives. The Homebrew command is `brew install baires/tap/dynocap` (github.com/baires/homebrew-tap). https://dynocap.dev/install.sh is the curl command, and the site serves `scripts/install.sh` at `/install.sh`. The source build remains `./scripts/build-macos.sh` from a checkout. `npx skills add baires/dynocap` is a real, documented installer (README.md, skills/dynocap/SKILL.md) and belongs on the Agents section as its own copyable command, not just a path plus a raw-markdown link. Start source snippets from an existing DynoCap source checkout and link the full prerequisite guide. Doctor's first preparation downloads verified inputs and may take minutes; do not imply first installation takes milliseconds. The hero example runs uname rather than assuming project dependencies exist.
+
+Revised 6 Dec 2026: the hero's brew command was floating as bare text between the lede and CTA buttons and read as a caption, not an action. Gave `.hero-install` a bordered chip treatment (hairline border, padding, larger mono type, accent `$` prefix) so it reads as the primary action. Reused the same chip for the skill's `npx skills add` command in Agents so MCP and skill read as two equally weighted install paths, and for every command in Setup (brew, doctor, curl, source), including a per-line `$` prefix for the two-line commands, so the whole page uses one install-chip component instead of leaving Setup as plain `<pre>` text once the other two sections were upgraded.
+
+Revised 6 Dec 2026: Control's one long `dynocap clone . fix-auth --runtime ... --ttl 900` command wrapped unpredictably at the viewport's mercy, breaking the underline-to-card correspondence it depended on, and the repeated flag text in each card below shared only a color with the command, no visual link. Split it: the base command (`dynocap clone . fix-auth`) stays a plain unwrapping headline line; each flag became its own underlined chip living inside its card, with a short accent tick at the top of that card's hairline marking where it reads from. Same four-column grid for flags and cards, so each column is self-contained instead of needing text to align across two separately wrapping elements.
 
 SDK and MCP packages ship in this repository; their public npm packages are not available. Link local setup guides. The production URL https://dynocap.dev remains a placeholder.
 
