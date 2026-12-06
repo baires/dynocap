@@ -75,6 +75,15 @@ struct Main {
             } else {
                 print(candidateResultSummary(result))
             }
+        case .compare(let command):
+            let paths = try ready(invocation)
+            let data = try DaemonClient(socketPath: paths.socket.path).task(command)
+            let comparison = try JSONDecoder().decode(CandidateComparison.self, from: data)
+            if invocation.output == .json {
+                print(String(bytes: data, encoding: .utf8) ?? "")
+            } else {
+                print(try formatCandidateComparison(comparison, output: .human, style: style), terminator: "")
+            }
         case .baseline(let manifest):
             let paths = try ready(invocation)
             var command = TaskCommand(op: "baseline")

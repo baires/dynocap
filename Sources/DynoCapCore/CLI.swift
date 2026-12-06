@@ -176,6 +176,7 @@ public enum CLICommand: Equatable {
     case ps
     case ls
     case fork(TaskCommand)
+    case compare(TaskCommand)
     case baseline(String)
     case integrate(AgentClient, remove: Bool)
     case doctor(DoctorRequest)

@@ -24,6 +24,7 @@ Every exposed command, its output, and whether it accepts `--json`.
 | `dynocap finish`          | primary  | Finish result                              | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap rm`              | primary  | Removal result                             | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap fork`            | advanced | Candidate result                           | yes      | [JSON Schemas](json-schemas.mdx)                 |
+| `dynocap compare`         | advanced | Candidate comparison                       | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap run`             | advanced | Raw sandbox creation result                | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap ps`              | advanced | `ls` listing limited to raw sandboxes      | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap destroy`         | advanced | `rm` removal result                        | yes      | [JSON Schemas](json-schemas.mdx)                 |
@@ -71,7 +72,17 @@ DynoCap clones the retained workspace disk on APFS when available. For older bas
 
 `fork` prints a versioned result record and exits 0 when that record was published. The `outcome` field is the classification: `passed`, `check_failed`, `patch_rejected`, `timeout`, or `infrastructure_failure`. Those outcomes stay separate. A failing check is not reported as a rejected patch, a timeout, or an infrastructure failure. Cancellation, an unknown candidate, and an unavailable baseline still produce a CLI error and no result record.
 
-The record is written to the candidate task's `result` directory before the guest is destroyed. It stays there under the candidate task's retention deadline, measured from that task's creation, until `dynocap rm ID --purge` or the seven-day deadline. `expiresAtUnix` is that deadline. `resultDirectory` is the verified-result reference. Log paths inside the record point at files in that directory, and are null when that command did not run. Patch export is a subsequent addition.
+The record is written to the candidate task's `result` directory before the guest is destroyed. It stays there under the candidate task's retention deadline, measured from that task's creation, until `dynocap rm ID --purge` or the seven-day deadline. `expiresAtUnix` is that deadline. `resultDirectory` is the verified-result reference. Log paths inside the record point at files in that directory, and are null when that command did not run. The record includes `patchApplied` and any sensitive paths in the candidate patch. The patch bytes are copied to `candidate.patch` in that directory.
+
+### `dynocap compare`
+
+Run `dynocap compare NAME...` to print a table of retained candidate results: outcome, exit status, duration, and sensitive paths. `dynocap compare NAME... --select NAME` also exports that one candidate. `--json` prints the comparison object. `export` is null unless `--select` is set.
+
+Comparison reads published results. It does not boot a guest, so it works after `fork` has destroyed the sandbox and removed the workspace disk. It does not renew retention. After the candidate's deadline, or after `dynocap rm ID --purge`, the command exits 1. An expired result that is still on disk says `candidate result retention expired`. A missing result says `candidate result not found`.
+
+`--select` copies the retained patch to `changes.patch` in that candidate's result directory and prints `git apply --check` followed by `git apply`. The copy is accepted only when `patchApplied` is true and the bytes still match `patchDigest`. A rejected patch, an infrastructure failure, and a timeout during `git apply` have no verified patch to export. A failed check can still be exported, because its patch did apply. Repeating `--select` rewrites `changes.patch`, including after an export that stopped before the file was in place.
+
+`compare` never runs `git apply` and never writes the patch into the host checkout. `hostCheckout` in the export object is `unchanged`. Applying the patch is a separate command you run where you intend to.
 
 ### `dynocap integrate`
 

@@ -15,7 +15,8 @@ final class CandidateResultTests: XCTestCase {
 
     private func prepare(
         boot: ((RunRequest) throws -> VMRecord)? = nil,
-        destroy: ((String) -> Void)? = nil
+        destroy: ((String) -> Void)? = nil,
+        patch: Data = Data("patch-bytes".utf8)
     ) throws -> (TaskManager, String) {
         let root = try fixture()
         let disk = Data("runtime-disk".utf8)
@@ -63,10 +64,10 @@ final class CandidateResultTests: XCTestCase {
         tasks.current = record
         let archive = directory.appendingPathComponent("import.tar")
         try Data("tree-bytes".utf8).write(to: archive)
-        let patch = root.appendingPathComponent("fix.patch")
-        try Data("patch-bytes".utf8).write(to: patch)
+        let patchFile = root.appendingPathComponent("fix.patch")
+        try patch.write(to: patchFile)
         let evaluation = EvaluationManifest(
-            schemaVersion: 1, project: "project", candidates: [.init(name: "fix", patch: patch.path)],
+            schemaVersion: 1, project: "project", candidates: [.init(name: "fix", patch: patchFile.path)],
             command: ["sh", "test.sh"], runtime: "shell:1", deadlineSeconds: 10, concurrency: 1)
         try tasks.publishBaseline(evaluation, record: &record, archive: archive, history: nil)
         return (tasks, record.id)
@@ -99,6 +100,10 @@ final class CandidateResultTests: XCTestCase {
         XCTAssertNil(result.message)
         XCTAssertGreaterThanOrEqual(result.durationMS, 0)
         XCTAssertEqual(result.patchDigest, try dataDigest(Data("patch-bytes".utf8)))
+        XCTAssertTrue(result.patchApplied)
+        XCTAssertEqual(result.sensitivePaths, [])
+        let retained = URL(fileURLWithPath: result.resultDirectory).appendingPathComponent("candidate.patch")
+        XCTAssertEqual(try Data(contentsOf: retained), Data("patch-bytes".utf8))
         XCTAssertEqual(try stored(result), result)
         XCTAssertEqual(try String(contentsOf: URL(fileURLWithPath: try XCTUnwrap(result.logs.verification)), encoding: .utf8), "ok\n")
         let record = try tasks.load(result.id)
@@ -187,6 +192,29 @@ final class CandidateResultTests: XCTestCase {
         XCTAssertTrue(result.message?.contains("digest") == true)
         XCTAssertNil(result.workspaceMode)
         XCTAssertEqual(try tasks.load(result.id).phase, "failed")
+        XCTAssertFalse(result.patchApplied)
+    }
+
+    func testSensitivePathsComeFromTheRetainedPatch() throws {
+        let body = """
+        diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+        new file mode 100644
+        --- /dev/null
+        +++ b/.github/workflows/ci.yml
+        @@ -0,0 +1 @@
+        +name: ci
+
+        """
+        let (tasks, baseline) = try prepare(patch: Data(body.utf8))
+        let result = try tasks.fork(baseline, name: "fix", cancellation: CreationCancellation()) { _, argv, _, output, _ in
+            if argv.first == "git" { return 0 }
+            try Data("ok\n".utf8).write(to: try XCTUnwrap(output))
+            return 0
+        }
+        XCTAssertTrue(result.patchApplied)
+        XCTAssertEqual(result.sensitivePaths, [
+            SensitiveChange(path: ".github/workflows/ci.yml", kind: "added", reason: "CI workflows and actions run with repository secrets"),
+        ])
     }
 
     func testCancellationDoesNotPublishAResult() throws {

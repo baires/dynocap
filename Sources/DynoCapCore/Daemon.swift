@@ -141,6 +141,10 @@ public final class Daemon {
                         return exitCode
                     }
                     data = try JSONEncoder().encode(result)
+                case "compare":
+                    let names = command.argv ?? []
+                    guard !names.isEmpty else { throw DynoCapError("at least one candidate name required") }
+                    data = try JSONEncoder().encode(try tasks.compareCandidates(names, select: command.name))
                 case "baseline":
                     guard let path = command.manifestPath, path.hasPrefix("/") else { throw DynoCapError("absolute evaluation manifest path required") }
                     let evaluation = try EvaluationManifest.read(path)

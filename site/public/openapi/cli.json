@@ -25,7 +25,9 @@
           "command",
           "outcome",
           "exitCode",
+          "patchApplied",
           "durationMS",
+          "sensitivePaths",
           "logs",
           "resultDirectory",
           "expiresAtUnix",
@@ -50,7 +52,12 @@
             ]
           },
           "exitCode": { "type": ["integer", "null"] },
+          "patchApplied": { "type": "boolean" },
           "durationMS": { "type": "integer", "minimum": 0 },
+          "sensitivePaths": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SensitivePath" }
+          },
           "logs": {
             "type": "object",
             "required": ["patch", "verification"],
@@ -63,6 +70,79 @@
           "expiresAtUnix": { "type": "integer" },
           "workspaceMode": { "enum": ["copy-on-write", "archive", null] },
           "message": { "type": ["string", "null"] }
+        }
+      },
+      "CandidateSummary": {
+        "description": "One candidate in a dynocap compare --json document. Log bodies are omitted.",
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "name",
+          "id",
+          "baseline",
+          "outcome",
+          "exitCode",
+          "durationMS",
+          "patchApplied",
+          "patchDigest",
+          "sensitivePaths",
+          "resultDirectory",
+          "expiresAtUnix"
+        ],
+        "properties": {
+          "name": { "type": "string" },
+          "id": { "type": "string" },
+          "baseline": { "type": "string" },
+          "outcome": { "type": "string" },
+          "exitCode": { "type": ["integer", "null"] },
+          "durationMS": { "type": "integer" },
+          "patchApplied": { "type": "boolean" },
+          "patchDigest": { "type": "string" },
+          "sensitivePaths": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SensitivePath" }
+          },
+          "resultDirectory": { "type": "string" },
+          "expiresAtUnix": { "type": "integer" }
+        }
+      },
+      "CandidateExport": {
+        "description": "Printed inside dynocap compare --json when --select names a candidate whose patch applied. hostCheckout stays unchanged.",
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "name": { "type": "string" },
+          "id": { "type": "string" },
+          "outcome": { "type": "string" },
+          "patch": { "type": "string" },
+          "patchDigest": { "type": "string" },
+          "applyCommand": { "type": "string" },
+          "sensitivePaths": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SensitivePath" }
+          },
+          "hostCheckout": { "type": "string" },
+          "resultDirectory": { "type": "string" },
+          "expiresAtUnix": { "type": "integer" }
+        }
+      },
+      "CandidateComparison": {
+        "description": "Printed by dynocap compare --json. export is null unless --select is set.",
+        "type": "object",
+        "required": ["schemaVersion", "candidates", "export"],
+        "properties": {
+          "schemaVersion": { "const": 1 },
+          "candidates": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/CandidateSummary" }
+          },
+          "export": {
+            "type": ["object", "null"],
+            "oneOf": [
+              { "$ref": "#/components/schemas/CandidateExport" },
+              { "type": "null" }
+            ]
+          }
         }
       },
       "EvaluationBaseline": {

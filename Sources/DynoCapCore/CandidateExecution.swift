@@ -31,8 +31,8 @@ public struct CandidateResult: Codable, Equatable {
     public typealias Logs = CandidateLogs
 
     enum CodingKeys: String, CodingKey {
-        case schemaVersion, id, baseline, name, patchDigest, runtime, command, outcome, exitCode, durationMS, logs
-        case resultDirectory, expiresAtUnix, workspaceMode, message
+        case schemaVersion, id, baseline, name, patchDigest, runtime, command, outcome, exitCode, patchApplied, durationMS
+        case sensitivePaths, logs, resultDirectory, expiresAtUnix, workspaceMode, message
     }
 
     public static let currentSchemaVersion = 1
@@ -45,7 +45,9 @@ public struct CandidateResult: Codable, Equatable {
     public var command: [String]
     public var outcome: String
     public var exitCode: Int32?
+    public var patchApplied: Bool
     public var durationMS: Int64
+    public var sensitivePaths: [SensitiveChange]
     public var logs: Logs
     public var resultDirectory: String
     public var expiresAtUnix: Int64
@@ -54,8 +56,8 @@ public struct CandidateResult: Codable, Equatable {
 
     public init(
         schemaVersion: Int, id: String, baseline: String, name: String, patchDigest: String, runtime: String, command: [String],
-        outcome: String, exitCode: Int32?, durationMS: Int64, logs: Logs, resultDirectory: String, expiresAtUnix: Int64,
-        workspaceMode: String?, message: String?
+        outcome: String, exitCode: Int32?, patchApplied: Bool, durationMS: Int64, sensitivePaths: [SensitiveChange], logs: Logs,
+        resultDirectory: String, expiresAtUnix: Int64, workspaceMode: String?, message: String?
     ) {
         self.schemaVersion = schemaVersion
         self.id = id
@@ -66,7 +68,9 @@ public struct CandidateResult: Codable, Equatable {
         self.command = command
         self.outcome = outcome
         self.exitCode = exitCode
+        self.patchApplied = patchApplied
         self.durationMS = durationMS
+        self.sensitivePaths = sensitivePaths
         self.logs = logs
         self.resultDirectory = resultDirectory
         self.expiresAtUnix = expiresAtUnix
@@ -85,7 +89,9 @@ public struct CandidateResult: Codable, Equatable {
         try values.encode(command, forKey: .command)
         try values.encode(outcome, forKey: .outcome)
         try values.encode(exitCode, forKey: .exitCode)
+        try values.encode(patchApplied, forKey: .patchApplied)
         try values.encode(durationMS, forKey: .durationMS)
+        try values.encode(sensitivePaths, forKey: .sensitivePaths)
         try values.encode(logs, forKey: .logs)
         try values.encode(resultDirectory, forKey: .resultDirectory)
         try values.encode(expiresAtUnix, forKey: .expiresAtUnix)
@@ -104,7 +110,9 @@ public struct CandidateResult: Codable, Equatable {
         command = try values.decode([String].self, forKey: .command)
         outcome = try values.decode(String.self, forKey: .outcome)
         exitCode = try values.decodeIfPresent(Int32.self, forKey: .exitCode)
+        patchApplied = try values.decodeIfPresent(Bool.self, forKey: .patchApplied) ?? false
         durationMS = try values.decode(Int64.self, forKey: .durationMS)
+        sensitivePaths = try values.decodeIfPresent([SensitiveChange].self, forKey: .sensitivePaths) ?? []
         logs = try values.decode(Logs.self, forKey: .logs)
         resultDirectory = try values.decode(String.self, forKey: .resultDirectory)
         expiresAtUnix = try values.decode(Int64.self, forKey: .expiresAtUnix)
@@ -185,12 +193,13 @@ extension TaskManager {
         let log = output.appendingPathComponent("verification.stdout")
         var bootAttempted = false
         var workspaceMode: String?
+        var patchApplied = false
         func elapsed() -> Int64 { Int64((ProcessInfo.processInfo.systemUptime - started) * 1000) }
         func publish(_ outcome: String, exitCode: Int32?, message: String?) throws -> CandidateResult {
             let publication = CandidatePublication(
                 baseline: baseline, patchDigest: receipt.patchDigests[name] ?? "", runtime: manifest.runtime,
-                command: manifest.command, outcome: outcome, exitCode: exitCode, durationMS: elapsed(),
-                workspaceMode: workspaceMode, message: message, patchLog: patchLog, verificationLog: log)
+                command: manifest.command, outcome: outcome, exitCode: exitCode, patchApplied: patchApplied, durationMS: elapsed(),
+                workspaceMode: workspaceMode, message: message, patchLog: patchLog, verificationLog: log, patchFile: patch)
             return try publishCandidateResult(&record, publication)
         }
         func teardown() throws {
@@ -245,6 +254,7 @@ extension TaskManager {
             if apply != 0 {
                 return try finishCandidate(publish(CandidateOutcome.patchRejected, exitCode: apply, message: nil), teardown: teardown, disk: disk)
             }
+            patchApplied = true
             let code = try check(job.id, manifest.command, nil, log, manifest.deadlineSeconds)
             try rejectCreationCancellation(cancellation, stage: "candidate verification", name: name, id: job.id)
             let outcome = code == 0 ? CandidateOutcome.passed : (code == 124 ? CandidateOutcome.timeout : CandidateOutcome.checkFailed)
@@ -276,6 +286,7 @@ extension TaskManager {
         try fm.createDirectory(at: stage, withIntermediateDirectories: false)
         let resultDir = directory.appendingPathComponent("result")
         var logs = CandidateLogs(patch: nil, verification: nil)
+        let patchText = (try? String(contentsOf: publication.patchFile, encoding: .utf8)) ?? ""
         if fm.fileExists(atPath: publication.patchLog.path) {
             try fm.copyItem(at: publication.patchLog, to: stage.appendingPathComponent("patch.stdout"))
             logs.patch = resultDir.appendingPathComponent("patch.stdout").path
@@ -284,10 +295,14 @@ extension TaskManager {
             try fm.copyItem(at: publication.verificationLog, to: stage.appendingPathComponent("verification.stdout"))
             logs.verification = resultDir.appendingPathComponent("verification.stdout").path
         }
+        if fm.fileExists(atPath: publication.patchFile.path) {
+            try fm.copyItem(at: publication.patchFile, to: stage.appendingPathComponent("candidate.patch"))
+        }
         let result = CandidateResult(
             schemaVersion: CandidateResult.currentSchemaVersion, id: record.id, baseline: publication.baseline, name: record.name ?? "",
             patchDigest: publication.patchDigest, runtime: publication.runtime, command: publication.command, outcome: publication.outcome,
-            exitCode: publication.exitCode, durationMS: publication.durationMS, logs: logs, resultDirectory: resultDir.path,
+            exitCode: publication.exitCode, patchApplied: publication.patchApplied, durationMS: publication.durationMS,
+            sensitivePaths: sensitivePatchFindings(patchText), logs: logs, resultDirectory: resultDir.path,
             expiresAtUnix: record.expiresAtUnix, workspaceMode: publication.workspaceMode, message: publication.message)
         try JSONEncoder().encode(result).write(to: stage.appendingPathComponent("result.json"))
         record.phase = publication.outcome == CandidateOutcome.passed ? "completed" : "failed"
@@ -374,11 +389,13 @@ private struct CandidatePublication {
     var command: [String]
     var outcome: String
     var exitCode: Int32?
+    var patchApplied: Bool
     var durationMS: Int64
     var workspaceMode: String?
     var message: String?
     var patchLog: URL
     var verificationLog: URL
+    var patchFile: URL
 }
 
 private struct CandidateFailure {

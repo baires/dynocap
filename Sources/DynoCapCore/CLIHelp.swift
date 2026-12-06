@@ -219,6 +219,18 @@ let cliCommandSpecs: [CLICommandSpec] = [
         allowsJSON: true
     ),
     CLICommandSpec(
+        path: ["compare"], group: .advanced, summary: "Compare retained candidate results and export one verified patch.",
+        usage: "dynocap compare NAME... [--select NAME] [--json]",
+        flags: [
+            CLIFlag(name: "--select", value: "NAME", summary: "Export this candidate's verified patch. It must be one of the names being compared."),
+            jsonFlag,
+        ],
+        examples: ["dynocap compare good bad risky", "dynocap compare good bad risky --select good --json"],
+        discussion: "Reads published results after the guests are gone. --select writes that candidate's patch into its result directory "
+            + "and prints an apply command. DynoCap does not modify the host checkout.",
+        allowsJSON: true
+    ),
+    CLICommandSpec(
         path: ["baseline"], group: .primary, summary: "Capture an immutable evaluation baseline.",
         usage: "dynocap baseline MANIFEST [--json]", flags: [jsonFlag],
         examples: ["dynocap baseline evaluation.json --json"],
