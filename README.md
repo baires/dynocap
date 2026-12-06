@@ -82,7 +82,7 @@ From your project, run `dynocap integrate claude` for Claude Code, `dynocap inte
 
 ### Capture an evaluation baseline
 
-Run `dynocap baseline evaluation.json --json` to retain one offline task’s starting workspace, sanitized Git history, runtime identity, and named candidate patches. The returned task ID identifies the capture after guest teardown. Use `dynocap fork BASELINE NAME` to run a candidate against it. See the [manifest example](docs/reference/cli/commands.mdx#dynocap-baseline) and [receipt fields](docs/reference/cli/json-schemas.mdx#evaluation-baseline-receipt-dynocap-baseline---json).
+Run `dynocap baseline evaluation.json --json` to retain one offline task’s starting workspace, sanitized Git history, runtime identity, and named candidate patches. The returned task ID identifies the capture after guest teardown. Use `dynocap fork BASELINE NAME` to run a candidate against it. The fork result distinguishes a passing check, a failing check, a rejected patch, a timeout, and an infrastructure failure, and remains available after the guest is destroyed. See the [manifest example](docs/reference/cli/commands.mdx#dynocap-baseline) and [result fields](docs/reference/cli/json-schemas.mdx#candidate-result-dynocap-fork---json).
 
 ### Agent skill
 

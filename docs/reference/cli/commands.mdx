@@ -23,7 +23,7 @@ Every exposed command, its output, and whether it accepts `--json`.
 | `dynocap diff`            | primary  | Terminal review or raw patch bytes         | no       | Content stream                                   |
 | `dynocap finish`          | primary  | Finish result                              | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap rm`              | primary  | Removal result                             | yes      | [JSON Schemas](json-schemas.mdx)                 |
-| `dynocap fork`            | advanced | Candidate verification status              | yes      | Candidate execution                              |
+| `dynocap fork`            | advanced | Candidate result                           | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap run`             | advanced | Raw sandbox creation result                | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap ps`              | advanced | `ls` listing limited to raw sandboxes      | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap destroy`         | advanced | `rm` removal result                        | yes      | [JSON Schemas](json-schemas.mdx)                 |
@@ -69,7 +69,9 @@ Each candidate gets an independent offline guest with two CPUs and 2 GiB of memo
 
 DynoCap clones the retained workspace disk on APFS when available. For older baselines and filesystems without clone support, it reconstructs the workspace from the saved import archives. It applies the named patch in the guest and runs the common command in `/workspace`. The guest is destroyed when the fork request finishes. Interrupt the client or run `dynocap rm NAME --force` to cancel a queued or running candidate.
 
-JSON contains `id`, `baseline`, `name`, the verification `exitCode`, and `workspaceMode` (`copy-on-write` or `archive`). Nonzero verification status is reported in the receipt. A rejected patch or infrastructure failure produces a CLI error. Verification stdout is retained as `verification.stdout` in the candidate task directory under the daemon home. Candidate result classification and patch export are subsequent additions.
+`fork` prints a versioned result record and exits 0 when that record was published. The `outcome` field is the classification: `passed`, `check_failed`, `patch_rejected`, `timeout`, or `infrastructure_failure`. Those outcomes stay separate. A failing check is not reported as a rejected patch, a timeout, or an infrastructure failure. Cancellation, an unknown candidate, and an unavailable baseline still produce a CLI error and no result record.
+
+The record is written to the candidate task's `result` directory before the guest is destroyed. It stays there under the candidate task's retention deadline, measured from that task's creation, until `dynocap rm ID --purge` or the seven-day deadline. `expiresAtUnix` is that deadline. `resultDirectory` is the verified-result reference. Log paths inside the record point at files in that directory, and are null when that command did not run. Patch export is a subsequent addition.
 
 ### `dynocap integrate`
 

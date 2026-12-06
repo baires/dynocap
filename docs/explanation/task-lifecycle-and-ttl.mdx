@@ -75,5 +75,6 @@ t = +7 days (Automatic Purge)
 ### Key Properties:
 
 - Retention begins at **task creation**, not at finish.
+- A candidate result published by `dynocap fork` uses this same clock, measured from that candidate task's creation.
 - If a task is interrupted or fails, its metadata and logs are still preserved for 7 days, allowing you to diagnose what went wrong.
 - You can manually delete results at any time with `dynocap rm <name> --purge`.

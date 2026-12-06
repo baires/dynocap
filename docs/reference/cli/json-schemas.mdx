@@ -201,12 +201,24 @@ With `--fix`, the report describes the state after repairs and adds `repairs`, i
 
 The directory contains `baseline.json` (the receipt) and `evaluation.json` (the resolved manifest). Candidate paths in the saved manifest are relative to this directory. Its project path records provenance. The retained archives supply the frozen inputs. The manifest input limit is 1 MiB and the retained capture limit is 256 MiB.
 
-## Candidate execution receipt (`dynocap fork --json`)
+## Candidate result (`dynocap fork --json`)
 
-| Field           | Type    | Meaning                                                                                                            |
-| --------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
-| `id`            | string  | Candidate task ID.                                                                                                 |
-| `baseline`      | string  | Retained baseline task ID.                                                                                         |
-| `name`          | string  | Candidate name from the evaluation manifest.                                                                       |
-| `exitCode`      | integer | Exit status of the guest verification command.                                                                     |
-| `workspaceMode` | string  | `copy-on-write` for a cloned APFS workspace disk or `archive` for a workspace restored from the retained archives. |
+| Field             | Type            | Meaning                                                                                                                                           |
+| ----------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`   | integer         | Result format, currently 1.                                                                                                                       |
+| `id`              | string          | Candidate task ID.                                                                                                                                |
+| `baseline`        | string          | Baseline task ID this candidate was evaluated against.                                                                                            |
+| `name`            | string          | Candidate name from the evaluation manifest.                                                                                                      |
+| `patchDigest`     | string          | SHA-256 of the saved candidate patch bytes.                                                                                                       |
+| `runtime`         | string          | Runtime selection recorded on the baseline, such as `node:24`.                                                                                    |
+| `command`         | array of string | Verification command from the baseline manifest.                                                                                                  |
+| `outcome`         | string          | `passed`, `check_failed`, `patch_rejected`, `timeout`, or `infrastructure_failure`.                                                               |
+| `exitCode`        | integer or null | Exit status of the command that decided the outcome. Null when evaluation stopped before a command exit.                                          |
+| `durationMS`      | integer         | Milliseconds from candidate creation until the outcome was recorded, excluding teardown.                                                          |
+| `logs`            | object          | `patch` and `verification` are absolute paths to retained stdout, or null when that command did not run.                                          |
+| `resultDirectory` | string          | Absolute path of the published result. This is the verified-result reference.                                                                     |
+| `expiresAtUnix`   | integer         | Retention deadline measured from candidate task creation.                                                                                         |
+| `workspaceMode`   | string or null  | `copy-on-write` or `archive`. Null when the workspace disk was not prepared.                                                                      |
+| `message`         | string or null  | Explanation for `infrastructure_failure`, or for a timeout reported as an execution error. Null for pass, check failure, rejection, and exit 124. |
+
+`passed` means the verification command exited 0. `check_failed` means the patch applied and the verification command exited nonzero, other than the timeout status. `patch_rejected` means `git apply` rejected the patch and the verification command did not run. `timeout` means the patch command or the verification command exceeded the manifest deadline. `infrastructure_failure` means DynoCap could not evaluate the candidate, for example because the guest failed to boot or a retained input digest changed. The same document is stored as `result.json` in `resultDirectory` before the guest is destroyed.

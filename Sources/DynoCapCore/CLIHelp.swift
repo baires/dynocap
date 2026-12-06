@@ -214,7 +214,8 @@ let cliCommandSpecs: [CLICommandSpec] = [
         path: ["fork"], group: .advanced, summary: "Run one named candidate from a retained baseline.",
         usage: "dynocap fork BASELINE NAME [--json]", flags: [jsonFlag],
         examples: ["dynocap fork task-ID small-fix --json"],
-        discussion: "Waits for capacity, applies the saved patch in an offline guest, then runs the manifest command.",
+        discussion: "Waits for capacity, applies the saved patch in an offline guest, then runs the manifest command. "
+            + "The result record distinguishes a passing check, a failing check, a rejected patch, a timeout, and an infrastructure failure.",
         allowsJSON: true
     ),
     CLICommandSpec(

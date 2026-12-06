@@ -12,16 +12,57 @@
   "paths": {},
   "components": {
     "schemas": {
-      "CandidateExecution": {
-        "description": "Printed by dynocap fork --json after verification and teardown.",
+      "CandidateResult": {
+        "description": "Printed by dynocap fork --json when a candidate result has been published. outcome is the classification; consumers must not collapse these values.",
         "type": "object",
-        "required": ["id", "baseline", "name", "exitCode", "workspaceMode"],
+        "required": [
+          "schemaVersion",
+          "id",
+          "baseline",
+          "name",
+          "patchDigest",
+          "runtime",
+          "command",
+          "outcome",
+          "exitCode",
+          "durationMS",
+          "logs",
+          "resultDirectory",
+          "expiresAtUnix",
+          "workspaceMode",
+          "message"
+        ],
         "properties": {
+          "schemaVersion": { "const": 1 },
           "id": { "type": "string" },
           "baseline": { "type": "string" },
           "name": { "type": "string" },
-          "exitCode": { "type": "integer" },
-          "workspaceMode": { "enum": ["copy-on-write", "archive"] }
+          "patchDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "runtime": { "type": "string" },
+          "command": { "type": "array", "items": { "type": "string" } },
+          "outcome": {
+            "enum": [
+              "passed",
+              "check_failed",
+              "patch_rejected",
+              "timeout",
+              "infrastructure_failure"
+            ]
+          },
+          "exitCode": { "type": ["integer", "null"] },
+          "durationMS": { "type": "integer", "minimum": 0 },
+          "logs": {
+            "type": "object",
+            "required": ["patch", "verification"],
+            "properties": {
+              "patch": { "type": ["string", "null"] },
+              "verification": { "type": ["string", "null"] }
+            }
+          },
+          "resultDirectory": { "type": "string" },
+          "expiresAtUnix": { "type": "integer" },
+          "workspaceMode": { "enum": ["copy-on-write", "archive", null] },
+          "message": { "type": ["string", "null"] }
         }
       },
       "EvaluationBaseline": {

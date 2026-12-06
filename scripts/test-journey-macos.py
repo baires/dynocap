@@ -181,10 +181,12 @@ def check_candidate_forks(cli, prefix, project, scratch, runtime):
             stdout, stderr = child.communicate(timeout=60)
             assert child.returncode == 0, stderr
             result = json.loads(stdout)
+            assert result["schemaVersion"] == 1 and result["outcome"] == "passed", result
             assert result["exitCode"] == 0 and result["baseline"] == baseline["id"], result
             assert result["workspaceMode"] == "copy-on-write", result
-            output = pathlib.Path(baseline["directory"]).parents[1] / result["id"] / "verification.stdout"
-            assert output.read_text().strip() == name
+            output = pathlib.Path(result["logs"]["verification"])
+            assert output.is_file() and output.read_text().strip() == name, result
+            assert pathlib.Path(result["resultDirectory"], "result.json").is_file()
             cli("rm", result["id"], "--purge")
         assert tree_digest(project) == before
 
@@ -212,9 +214,88 @@ def check_candidate_forks(cli, prefix, project, scratch, runtime):
     print("PASS: two offline candidates run concurrently, queued and running forks cancel, siblings and host stay independent", flush=True)
 
 
+def check_candidate_results(cli, project, scratch, runtime):
+    fixture = scratch / "result-evaluation"
+    fixture.mkdir()
+    command = ["sh", "-c",
+               "if grep -qx pass NOTES.md; then echo pass; exit 0; "
+               "elif grep -qx fail NOTES.md; then echo fail; exit 3; "
+               "elif grep -qx slow NOTES.md; then sleep 30; "
+               "else echo other; exit 2; fi"]
+
+    def notes_patch(text):
+        return f"--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1 @@\n-untracked notes\n+{text}\n"
+
+    specs = [
+        ("pass", notes_patch("pass"), "passed"),
+        ("fail", notes_patch("fail"), "check_failed"),
+        ("rejected", "not a unified diff\n", "patch_rejected"),
+        ("slow", notes_patch("slow"), "timeout"),
+        ("broken", notes_patch("pass"), "infrastructure_failure"),
+    ]
+    candidates = []
+    for name, body, _ in specs:
+        patch = fixture / (name + ".patch")
+        patch.write_text(body)
+        candidates.append({"name": name, "patch": patch.name})
+    manifest = fixture / "evaluation.json"
+    manifest.write_text(json.dumps({
+        "schemaVersion": 1, "project": str(project), "runtime": runtime, "candidates": candidates,
+        "command": command, "deadlineSeconds": 2, "concurrency": 1}))
+    before = tree_digest(project)
+    baseline = json.loads(cli("baseline", str(manifest), "--json").stdout)
+    seen = set()
+    durations = {}
+    try:
+        for name, _, outcome in specs:
+            if name == "broken":
+                archive = pathlib.Path(baseline["directory"]) / "workspace.tar"
+                archive.write_bytes(archive.read_bytes() + b"\n")
+            started = time.monotonic()
+            result = json.loads(cli("fork", baseline["id"], name, "--json", timeout=90).stdout)
+            durations[name] = time.monotonic() - started
+            assert result["schemaVersion"] == 1 and result["outcome"] == outcome, result
+            assert result["baseline"] == baseline["id"] and result["name"] == name, result
+            assert result["runtime"] == runtime and result["command"] == command, result
+            assert result["patchDigest"] == baseline["patchDigests"][name], result
+            assert result["durationMS"] >= 0, result
+            assert abs(result["expiresAtUnix"] - (time.time() + 7 * 86400)) < 180, result
+            saved = json.loads(pathlib.Path(result["resultDirectory"], "result.json").read_text())
+            assert saved == result, saved
+            listed = {entry["name"]: entry for entry in json.loads(cli("ls", "--json").stdout)}
+            assert listed[name]["resultDirectory"] == result["resultDirectory"], listed[name]
+            assert listed[name]["resultExpiresAtUnix"] == result["expiresAtUnix"], listed[name]
+            assert not (pathlib.Path(result["resultDirectory"]).parent / "workspace.ext4").exists()
+            seen.add(outcome)
+            if outcome == "passed":
+                assert result["exitCode"] == 0 and result["message"] is None, result
+                assert pathlib.Path(result["logs"]["verification"]).read_text().strip() == "pass"
+                assert listed[name]["phase"] == "completed"
+            elif outcome == "check_failed":
+                assert result["exitCode"] == 3 and result["message"] is None, result
+                assert pathlib.Path(result["logs"]["verification"]).read_text().strip() == "fail"
+                assert listed[name]["phase"] == "failed"
+            elif outcome == "patch_rejected":
+                assert result["exitCode"] not in (0, 124) and result["logs"]["verification"] is None, result
+                assert pathlib.Path(result["logs"]["patch"]).is_file()
+            elif outcome == "timeout":
+                assert result["exitCode"] == 124 and result["message"] is None, result
+                assert durations["slow"] < durations["pass"] + 20, durations
+            else:
+                assert result["exitCode"] is None and result["logs"]["patch"] is None, result
+                assert result["logs"]["verification"] is None and "digest" in result["message"], result
+        assert seen == {"passed", "check_failed", "patch_rejected", "timeout", "infrastructure_failure"}
+        assert tree_digest(project) == before
+    finally:
+        for entry in json.loads(cli("ls", "--json").stdout):
+            cli("rm", entry["id"], "--purge", check=False)
+    print("PASS: candidate results distinguish pass, check failure, rejected patch, timeout, and infrastructure failure", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fork-only", action="store_true", help="stop after the real-guest candidate queue check")
+    parser.add_argument("--results-only", action="store_true", help="stop after the real-guest candidate result check")
     parser.add_argument("--baseline-only", action="store_true", help="stop after the real-guest evaluation baseline check")
     parser.add_argument("--runtime", default="node:24", help="Node runtime selection to prepare and use")
     parser.add_argument("--binary", type=pathlib.Path, default=REPO / ".build/release/dynocap")
@@ -283,8 +364,12 @@ def main():
             check_evaluation_baseline(cli, project, scratch, args.runtime)
             if args.baseline_only:
                 return
-            check_candidate_forks(cli, prefix, project, scratch, args.runtime)
+            if not args.results_only:
+                check_candidate_forks(cli, prefix, project, scratch, args.runtime)
             if args.fork_only:
+                return
+            check_candidate_results(cli, project, scratch, args.runtime)
+            if args.results_only:
                 return
             if args.runtime == "node:24":
                 check_client_registrations(prefix, project, scratch)

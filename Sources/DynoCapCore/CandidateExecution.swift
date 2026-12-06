@@ -3,12 +3,138 @@ import Foundation
 import Darwin
 #endif
 
-public struct CandidateExecution: Codable {
-    public let id: String
-    public let baseline: String
-    public let name: String
-    public let exitCode: Int32
-    public let workspaceMode: String
+public struct CandidateLogs: Codable, Equatable {
+    enum CodingKeys: String, CodingKey { case patch, verification }
+    public var patch: String?
+    public var verification: String?
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(patch, forKey: .patch)
+        try values.encode(verification, forKey: .verification)
+    }
+
+    public init(patch: String?, verification: String?) {
+        self.patch = patch
+        self.verification = verification
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        patch = try values.decodeIfPresent(String.self, forKey: .patch)
+        verification = try values.decodeIfPresent(String.self, forKey: .verification)
+    }
+}
+
+/// Versioned result of one candidate evaluation. `outcome` is the distinction an agent parses.
+public struct CandidateResult: Codable, Equatable {
+    public typealias Logs = CandidateLogs
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion, id, baseline, name, patchDigest, runtime, command, outcome, exitCode, durationMS, logs
+        case resultDirectory, expiresAtUnix, workspaceMode, message
+    }
+
+    public static let currentSchemaVersion = 1
+    public var schemaVersion: Int
+    public var id: String
+    public var baseline: String
+    public var name: String
+    public var patchDigest: String
+    public var runtime: String
+    public var command: [String]
+    public var outcome: String
+    public var exitCode: Int32?
+    public var durationMS: Int64
+    public var logs: Logs
+    public var resultDirectory: String
+    public var expiresAtUnix: Int64
+    public var workspaceMode: String?
+    public var message: String?
+
+    public init(
+        schemaVersion: Int, id: String, baseline: String, name: String, patchDigest: String, runtime: String, command: [String],
+        outcome: String, exitCode: Int32?, durationMS: Int64, logs: Logs, resultDirectory: String, expiresAtUnix: Int64,
+        workspaceMode: String?, message: String?
+    ) {
+        self.schemaVersion = schemaVersion
+        self.id = id
+        self.baseline = baseline
+        self.name = name
+        self.patchDigest = patchDigest
+        self.runtime = runtime
+        self.command = command
+        self.outcome = outcome
+        self.exitCode = exitCode
+        self.durationMS = durationMS
+        self.logs = logs
+        self.resultDirectory = resultDirectory
+        self.expiresAtUnix = expiresAtUnix
+        self.workspaceMode = workspaceMode
+        self.message = message
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(schemaVersion, forKey: .schemaVersion)
+        try values.encode(id, forKey: .id)
+        try values.encode(baseline, forKey: .baseline)
+        try values.encode(name, forKey: .name)
+        try values.encode(patchDigest, forKey: .patchDigest)
+        try values.encode(runtime, forKey: .runtime)
+        try values.encode(command, forKey: .command)
+        try values.encode(outcome, forKey: .outcome)
+        try values.encode(exitCode, forKey: .exitCode)
+        try values.encode(durationMS, forKey: .durationMS)
+        try values.encode(logs, forKey: .logs)
+        try values.encode(resultDirectory, forKey: .resultDirectory)
+        try values.encode(expiresAtUnix, forKey: .expiresAtUnix)
+        try values.encode(workspaceMode, forKey: .workspaceMode)
+        try values.encode(message, forKey: .message)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try values.decode(Int.self, forKey: .schemaVersion)
+        id = try values.decode(String.self, forKey: .id)
+        baseline = try values.decode(String.self, forKey: .baseline)
+        name = try values.decode(String.self, forKey: .name)
+        patchDigest = try values.decode(String.self, forKey: .patchDigest)
+        runtime = try values.decode(String.self, forKey: .runtime)
+        command = try values.decode([String].self, forKey: .command)
+        outcome = try values.decode(String.self, forKey: .outcome)
+        exitCode = try values.decodeIfPresent(Int32.self, forKey: .exitCode)
+        durationMS = try values.decode(Int64.self, forKey: .durationMS)
+        logs = try values.decode(Logs.self, forKey: .logs)
+        resultDirectory = try values.decode(String.self, forKey: .resultDirectory)
+        expiresAtUnix = try values.decode(Int64.self, forKey: .expiresAtUnix)
+        workspaceMode = try values.decodeIfPresent(String.self, forKey: .workspaceMode)
+        message = try values.decodeIfPresent(String.self, forKey: .message)
+    }
+}
+
+public func candidateResultSummary(_ result: CandidateResult) -> String {
+    switch result.outcome {
+    case CandidateOutcome.passed:
+        return "Candidate \(result.name) (\(result.id)) passed."
+    case CandidateOutcome.checkFailed:
+        return "Candidate \(result.name) (\(result.id)) failed its check (exit \(result.exitCode ?? 1))."
+    case CandidateOutcome.patchRejected:
+        return "Candidate \(result.name) (\(result.id)) patch was rejected (exit \(result.exitCode ?? 1))."
+    case CandidateOutcome.timeout:
+        return "Candidate \(result.name) (\(result.id)) timed out."
+    default:
+        let detail = result.message ?? "sandbox execution failed"
+        return "Candidate \(result.name) (\(result.id)) infrastructure failure: \(detail)."
+    }
+}
+
+enum CandidateOutcome {
+    static let passed = "passed"
+    static let checkFailed = "check_failed"
+    static let patchRejected = "patch_rejected"
+    static let timeout = "timeout"
+    static let infrastructureFailure = "infrastructure_failure"
 }
 
 struct CandidateReservation {
@@ -21,7 +147,7 @@ struct CandidateReservation {
 extension TaskManager {
     typealias CheckCandidate = (String, [String], URL?, URL, Int) throws -> Int32
 
-    func fork(_ baseline: String, name: String, cancellation: CreationCancellation, check: CheckCandidate) throws -> CandidateExecution {
+    func fork(_ baseline: String, name: String, cancellation: CreationCancellation, check: CheckCandidate) throws -> CandidateResult {
         try validateTaskName(name)
         let job = CandidateReservation(id: "task-" + UUID().uuidString.lowercased(), baseline: baseline, name: name, cancellation: cancellation)
         let receipt = try enqueueCandidate(job)
@@ -45,6 +171,7 @@ extension TaskManager {
         try awaitCandidateSlot(job, limit: manifest.concurrency)
 
         let created = unixNow()
+        let started = ProcessInfo.processInfo.systemUptime
         let output = dir(job.id)
         try fm.createDirectory(at: output, withIntermediateDirectories: false)
         var record = TaskRecord(id: job.id, name: name, runtimes: artifact.runtimes, phase: "starting",
@@ -54,8 +181,30 @@ extension TaskManager {
         let workspace = captured.appendingPathComponent("workspace.tar")
         let history = captured.appendingPathComponent("history.tar")
         let patch = URL(fileURLWithPath: candidate.patch)
+        let patchLog = output.appendingPathComponent("patch.stdout")
         let log = output.appendingPathComponent("verification.stdout")
         var bootAttempted = false
+        var workspaceMode: String?
+        func elapsed() -> Int64 { Int64((ProcessInfo.processInfo.systemUptime - started) * 1000) }
+        func publish(_ outcome: String, exitCode: Int32?, message: String?) throws -> CandidateResult {
+            let publication = CandidatePublication(
+                baseline: baseline, patchDigest: receipt.patchDigests[name] ?? "", runtime: manifest.runtime,
+                command: manifest.command, outcome: outcome, exitCode: exitCode, durationMS: elapsed(),
+                workspaceMode: workspaceMode, message: message, patchLog: patchLog, verificationLog: log)
+            return try publishCandidateResult(&record, publication)
+        }
+        func teardown() throws {
+            guard bootAttempted else { return }
+            do { try destroy(job.id) } catch {
+                condition.lock()
+                candidateTeardownPending.insert(job.id)
+                condition.unlock()
+                let kept = record.resultDirectory ?? output.path
+                throw DynoCapError(
+                    "candidate \(job.id) teardown failed",
+                    recovery: "The result remains at \(kept). Run dynocap rm \(job.id) --force --purge.")
+            }
+        }
         do {
             try save(record)
             guard try fileDigest(workspace) == receipt.workspaceSHA256,
@@ -66,6 +215,7 @@ extension TaskManager {
                 throw DynoCapError("baseline history digest mismatch")
             }
             let cloned = try makeCandidateDisk(disk, baseline: captured.appendingPathComponent("frozen-workspace.ext4"))
+            workspaceMode = cloned ? "copy-on-write" : "archive"
             try rejectCreationCancellation(cancellation, stage: "candidate boot", name: name, id: job.id)
             var request = RunRequest(name: job.id, cpus: 2, memoryMB: 2048, ttlSeconds: 1800, bootTimeoutSeconds: 60, network: NetworkMode.none)
             request.createdAtUnix = created
@@ -90,37 +240,62 @@ extension TaskManager {
             }
             record.phase = "running"
             try save(record)
-            let patchLog = output.appendingPathComponent("patch.stdout")
             let apply = try check(job.id, ["git", "apply", "--whitespace=nowarn", "-"], patch, patchLog, manifest.deadlineSeconds)
-            guard apply == 0 else { throw DynoCapError("candidate \(name) patch was rejected (exit \(apply))") }
+            if apply == 124 { return try finishCandidate(publish(CandidateOutcome.timeout, exitCode: 124, message: nil), teardown: teardown, disk: disk) }
+            if apply != 0 {
+                return try finishCandidate(publish(CandidateOutcome.patchRejected, exitCode: apply, message: nil), teardown: teardown, disk: disk)
+            }
             let code = try check(job.id, manifest.command, nil, log, manifest.deadlineSeconds)
             try rejectCreationCancellation(cancellation, stage: "candidate verification", name: name, id: job.id)
-            record.phase = code == 0 ? "completed" : "failed"
-            try save(record)
-            try destroy(job.id)
-            try fm.removeItem(at: disk)
-            return CandidateExecution(id: job.id, baseline: baseline, name: name, exitCode: code,
-                                      workspaceMode: cloned ? "copy-on-write" : "archive")
+            let outcome = code == 0 ? CandidateOutcome.passed : (code == 124 ? CandidateOutcome.timeout : CandidateOutcome.checkFailed)
+            return try finishCandidate(publish(outcome, exitCode: code, message: nil), teardown: teardown, disk: disk)
         } catch {
-            if bootAttempted {
-                do { try destroy(job.id) } catch {
-                    condition.lock()
-                    candidateTeardownPending.insert(job.id)
-                    condition.unlock()
-                    throw DynoCapError("candidate \(job.id) teardown failed", recovery: "Run dynocap rm \(job.id) --force --purge.")
-                }
-            }
+            if record.resultDirectory != nil { throw error }
             if cancellation.isCancelled {
                 try? fm.removeItem(at: output)
                 try rejectCreationCancellation(cancellation, stage: "candidate execution", name: name, id: job.id)
-            } else {
-                try? fm.removeItem(at: disk)
-                record.phase = "failed"
-                record.message = (error as? DynoCapError)?.message
-                try? save(record)
             }
-            throw error
+            let classified = candidateFailure(error)
+            let result = try publish(classified.outcome, exitCode: classified.exitCode, message: classified.message)
+            try teardown()
+            try? fm.removeItem(at: disk)
+            return result
         }
+    }
+
+    private func finishCandidate(_ result: CandidateResult, teardown: () throws -> Void, disk: URL) throws -> CandidateResult {
+        try teardown()
+        try? fm.removeItem(at: disk)
+        return result
+    }
+
+    private func publishCandidateResult(_ record: inout TaskRecord, _ publication: CandidatePublication) throws -> CandidateResult {
+        let directory = dir(record.id)
+        let stage = directory.appendingPathComponent("result.partial")
+        try? fm.removeItem(at: stage)
+        try fm.createDirectory(at: stage, withIntermediateDirectories: false)
+        let resultDir = directory.appendingPathComponent("result")
+        var logs = CandidateLogs(patch: nil, verification: nil)
+        if fm.fileExists(atPath: publication.patchLog.path) {
+            try fm.copyItem(at: publication.patchLog, to: stage.appendingPathComponent("patch.stdout"))
+            logs.patch = resultDir.appendingPathComponent("patch.stdout").path
+        }
+        if fm.fileExists(atPath: publication.verificationLog.path) {
+            try fm.copyItem(at: publication.verificationLog, to: stage.appendingPathComponent("verification.stdout"))
+            logs.verification = resultDir.appendingPathComponent("verification.stdout").path
+        }
+        let result = CandidateResult(
+            schemaVersion: CandidateResult.currentSchemaVersion, id: record.id, baseline: publication.baseline, name: record.name ?? "",
+            patchDigest: publication.patchDigest, runtime: publication.runtime, command: publication.command, outcome: publication.outcome,
+            exitCode: publication.exitCode, durationMS: publication.durationMS, logs: logs, resultDirectory: resultDir.path,
+            expiresAtUnix: record.expiresAtUnix, workspaceMode: publication.workspaceMode, message: publication.message)
+        try JSONEncoder().encode(result).write(to: stage.appendingPathComponent("result.json"))
+        record.phase = publication.outcome == CandidateOutcome.passed ? "completed" : "failed"
+        record.message = publication.message
+        record.resultDirectory = resultDir.path
+        try fm.moveItem(at: stage, to: resultDir)
+        try save(record)
+        return result
     }
 
     func candidateNameReserved(_ name: String) -> Bool {
@@ -190,6 +365,35 @@ extension TaskManager {
         }
         return false
     }
+}
+
+private struct CandidatePublication {
+    var baseline: String
+    var patchDigest: String
+    var runtime: String
+    var command: [String]
+    var outcome: String
+    var exitCode: Int32?
+    var durationMS: Int64
+    var workspaceMode: String?
+    var message: String?
+    var patchLog: URL
+    var verificationLog: URL
+}
+
+private struct CandidateFailure {
+    var outcome: String
+    var exitCode: Int32?
+    var message: String
+}
+
+/// Command-deadline failures stay `timeout`. Every other thrown failure is infrastructure.
+private func candidateFailure(_ error: Error) -> CandidateFailure {
+    let failure = error as? DynoCapError ?? DynoCapError(String(describing: error))
+    if failure.code == .commandTimeout || failure.message == "internal command timed out" {
+        return CandidateFailure(outcome: CandidateOutcome.timeout, exitCode: 124, message: failure.message)
+    }
+    return CandidateFailure(outcome: CandidateOutcome.infrastructureFailure, exitCode: nil, message: failure.message)
 }
 
 func parseFork(_ args: [String], _ prefix: inout InvocationPrefix) throws -> TaskCommand {
