@@ -66,6 +66,15 @@ struct Main {
                     stdoutFilter: TerminalSanitizer.forTerminal(STDOUT_FILENO, mode: .stream),
                     stderrFilter: TerminalSanitizer.forTerminal(STDERR_FILENO, mode: .stream))
             }
+        case .fork(let command):
+            let paths = try ready(invocation)
+            let data = try DaemonClient(socketPath: paths.socket.path).task(command)
+            let result = try JSONDecoder().decode(CandidateExecution.self, from: data)
+            if invocation.output == .json {
+                print(String(bytes: data, encoding: .utf8) ?? "")
+            } else {
+                print("Candidate \(result.name) (\(result.id)) exited \(result.exitCode).")
+            }
         case .baseline(let manifest):
             let paths = try ready(invocation)
             var command = TaskCommand(op: "baseline")

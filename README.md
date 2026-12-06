@@ -82,7 +82,7 @@ From your project, run `dynocap integrate claude` for Claude Code, `dynocap inte
 
 ### Capture an evaluation baseline
 
-Run `dynocap baseline evaluation.json --json` to retain one offline task’s starting workspace, sanitized Git history, runtime identity, and named candidate patches. The returned task ID identifies the capture after guest teardown. See the [manifest example](docs/reference/cli/commands.mdx#dynocap-baseline) and [receipt fields](docs/reference/cli/json-schemas.mdx#evaluation-baseline-receipt-dynocap-baseline---json).
+Run `dynocap baseline evaluation.json --json` to retain one offline task’s starting workspace, sanitized Git history, runtime identity, and named candidate patches. The returned task ID identifies the capture after guest teardown. Use `dynocap fork BASELINE NAME` to run a candidate against it. See the [manifest example](docs/reference/cli/commands.mdx#dynocap-baseline) and [receipt fields](docs/reference/cli/json-schemas.mdx#evaluation-baseline-receipt-dynocap-baseline---json).
 
 ### Agent skill
 
@@ -406,7 +406,7 @@ To exercise real guests on a virtualization-capable Mac with an existing image:
 npm run typecheck
 python3 scripts/test-isolation-macos.py
 python3 scripts/test-terminal-macos.py
-python3 scripts/test-journey-macos.py  # --baseline-only for the evaluation capture fixture
+python3 scripts/test-journey-macos.py  # --baseline-only or --fork-only for the evaluation fixtures
 python3 scripts/validate-runtime-task.py --all
 ```
 

@@ -17,14 +17,12 @@ final class CLIHelpTests: XCTestCase {
                 XCTAssertTrue(text.contains(flag.name), "\(spec.path) missing \(flag.name)")
                 XCTAssertTrue(examples.contains(flag.name), "\(spec.path) example missing \(flag.name)")
             }
-            assertNoUnimplementedCommands(text)
         }
         for topic in [["task"], ["runtime"]] {
             let viaHelp = try parseCommand(["dynocap", "help"] + topic)
             let viaFlag = try parseCommand(["dynocap"] + topic + ["--help"])
             XCTAssertEqual(viaHelp.command, .help(topic: topic))
             XCTAssertEqual(viaFlag.command, .help(topic: topic))
-            assertNoUnimplementedCommands(commandHelp(topic))
         }
         XCTAssertEqual(try parseCommand(["dynocap", "help", "advanced"]).command, .help(topic: ["advanced"]))
         XCTAssertEqual(try parseCommand(["dynocap", "help", "workflow"]).command, .help(topic: ["workflow"]))
@@ -35,11 +33,10 @@ final class CLIHelpTests: XCTestCase {
         XCTAssertFalse(top.contains("npm ci --offline"))
         XCTAssertTrue(commandHelp(["workflow"]).contains("npm ci --offline"))
         XCTAssertTrue(top.contains("dynocap help advanced"))
+        XCTAssertTrue(commandHelp(["advanced"]).contains("fork"))
         let clone = try XCTUnwrap(top.range(of: "clone"))
         let advanced = try XCTUnwrap(top.range(of: "dynocap help advanced"))
         XCTAssertLessThan(clone.lowerBound, advanced.lowerBound)
-        assertNoUnimplementedCommands(top)
-        assertNoUnimplementedCommands(commandHelp(["advanced"]))
     }
 
     func testDocumentedExamplesParse() throws {
@@ -191,12 +188,6 @@ final class CLIHelpTests: XCTestCase {
         XCTAssertEqual(logsHelp.stderr, "")
         XCTAssertTrue(logsHelp.stdout.contains("--exec"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: home.path))
-    }
-
-    private func assertNoUnimplementedCommands(_ text: String) {
-        for hidden in ["dynocap fork"] {
-            XCTAssertFalse(text.contains(hidden), hidden)
-        }
     }
 
     private func errorMessage(_ args: [String]) throws -> String {

@@ -211,6 +211,13 @@ let cliCommandSpecs: [CLICommandSpec] = [
         allowsJSON: true
     ),
     CLICommandSpec(
+        path: ["fork"], group: .advanced, summary: "Run one named candidate from a retained baseline.",
+        usage: "dynocap fork BASELINE NAME [--json]", flags: [jsonFlag],
+        examples: ["dynocap fork task-ID small-fix --json"],
+        discussion: "Waits for capacity, applies the saved patch in an offline guest, then runs the manifest command.",
+        allowsJSON: true
+    ),
+    CLICommandSpec(
         path: ["baseline"], group: .primary, summary: "Capture an immutable evaluation baseline.",
         usage: "dynocap baseline MANIFEST [--json]", flags: [jsonFlag],
         examples: ["dynocap baseline evaluation.json --json"],

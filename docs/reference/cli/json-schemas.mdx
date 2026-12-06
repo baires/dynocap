@@ -200,3 +200,13 @@ With `--fix`, the report describes the state after repairs and adds `repairs`, i
 | `expiresAtUnix`   | integer        | Retention deadline measured from task creation.                                    |
 
 The directory contains `baseline.json` (the receipt) and `evaluation.json` (the resolved manifest). Candidate paths in the saved manifest are relative to this directory. Its project path records provenance. The retained archives supply the frozen inputs. The manifest input limit is 1 MiB and the retained capture limit is 256 MiB.
+
+## Candidate execution receipt (`dynocap fork --json`)
+
+| Field           | Type    | Meaning                                                                                                            |
+| --------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `id`            | string  | Candidate task ID.                                                                                                 |
+| `baseline`      | string  | Retained baseline task ID.                                                                                         |
+| `name`          | string  | Candidate name from the evaluation manifest.                                                                       |
+| `exitCode`      | integer | Exit status of the guest verification command.                                                                     |
+| `workspaceMode` | string  | `copy-on-write` for a cloned APFS workspace disk or `archive` for a workspace restored from the retained archives. |

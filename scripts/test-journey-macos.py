@@ -126,8 +126,95 @@ def check_evaluation_baseline(cli, project, scratch, runtime):
     print("PASS: frozen offline baseline preserves local edits, history and candidate bytes after source removal", flush=True)
 
 
+def check_candidate_forks(cli, prefix, project, scratch, runtime):
+    fixture = scratch / "fork-evaluation"
+    fixture.mkdir()
+    names = ["first", "second", "third", "cancelled"]
+    candidates = []
+    for name in names:
+        patch = fixture / (name + ".patch")
+        patch.write_text(f"--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1 @@\n-untracked notes\n+{name}\n")
+        candidates.append({"name": name, "patch": patch.name})
+    manifest = fixture / "evaluation.json"
+    manifest.write_text(json.dumps({"schemaVersion": 1, "project": str(project), "runtime": runtime,
+                                    "candidates": candidates, "command": ["sh", "-ec",
+                                        "test ! -e sibling-marker; touch sibling-marker; sleep 8; cat NOTES.md"],
+                                    "deadlineSeconds": 30, "concurrency": 2}))
+    before = tree_digest(project)
+    baseline = json.loads(cli("baseline", str(manifest), "--json").stdout)
+    children = {}
+    disk = pathlib.Path(baseline["directory"]) / "frozen-workspace.ext4"
+    assert disk.is_file(), "expected APFS fixture to retain the frozen workspace disk"
+
+    def launch(name):
+        children[name] = subprocess.Popen(prefix + ["fork", baseline["id"], name, "--json"],
+                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def running():
+        return {entry["name"] for entry in json.loads(cli("ls", "--json").stdout) if entry["phase"] == "running"}
+
+    def wait_running(expected):
+        for _ in range(100):
+            if expected <= running():
+                return
+            time.sleep(0.1)
+        raise AssertionError(f"forks did not start: {running()}")
+
+    try:
+        launch("first")
+        launch("second")
+        wait_running({"first", "second"})
+        launch("third")
+        launch("cancelled")
+        time.sleep(0.5)
+        assert all(child.poll() is None for child in children.values()), "queued candidate exited early"
+        assert "third" not in running() and "cancelled" not in running()
+        cli("rm", "cancelled", "--force")
+        _, error = children["cancelled"].communicate(timeout=15)
+        assert children["cancelled"].returncode and "cancelled" in error, error
+        cli("rm", "first", "--force")
+        wait_running({"third"})
+        _, error = children["first"].communicate(timeout=15)
+        assert children["first"].returncode, error
+        for name in ("second", "third"):
+            child = children[name]
+            stdout, stderr = child.communicate(timeout=60)
+            assert child.returncode == 0, stderr
+            result = json.loads(stdout)
+            assert result["exitCode"] == 0 and result["baseline"] == baseline["id"], result
+            assert result["workspaceMode"] == "copy-on-write", result
+            output = pathlib.Path(baseline["directory"]).parents[1] / result["id"] / "verification.stdout"
+            assert output.read_text().strip() == name
+            cli("rm", result["id"], "--purge")
+        assert tree_digest(project) == before
+
+        # Crash with a candidate running and use the normal startup path to recover.
+        launch("second")
+        wait_running({"second"})
+        daemon_home = pathlib.Path(prefix[2])
+        identity = json.loads((daemon_home / "daemon.json").read_text())
+        os.kill(identity["pid"], signal.SIGKILL)
+        child = children["second"]
+        child.communicate(timeout=30)
+        assert child.returncode != 0
+        entries = json.loads(cli("ls", "--json").stdout)
+        interrupted = next(entry for entry in entries if entry["name"] == "second")
+        assert interrupted["phase"] == "interrupted", interrupted
+        assert not (daemon_home / "tasks" / interrupted["id"] / "workspace.ext4").exists()
+        assert disk.is_file()
+        cli("rm", interrupted["id"], "--purge")
+        cli("rm", baseline["id"], "--purge")
+    finally:
+        for child in children.values():
+            if child.poll() is None:
+                child.terminate()
+                child.communicate(timeout=15)
+    print("PASS: two offline candidates run concurrently, queued and running forks cancel, siblings and host stay independent", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fork-only", action="store_true", help="stop after the real-guest candidate queue check")
     parser.add_argument("--baseline-only", action="store_true", help="stop after the real-guest evaluation baseline check")
     parser.add_argument("--runtime", default="node:24", help="Node runtime selection to prepare and use")
     parser.add_argument("--binary", type=pathlib.Path, default=REPO / ".build/release/dynocap")
@@ -195,6 +282,9 @@ def main():
 
             check_evaluation_baseline(cli, project, scratch, args.runtime)
             if args.baseline_only:
+                return
+            check_candidate_forks(cli, prefix, project, scratch, args.runtime)
+            if args.fork_only:
                 return
             if args.runtime == "node:24":
                 check_client_registrations(prefix, project, scratch)

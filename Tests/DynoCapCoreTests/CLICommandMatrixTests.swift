@@ -9,6 +9,7 @@ final class CLICommandMatrixTests: XCTestCase {
     private static let samples: [[String]: [String]] = [
         ["runtime", "prepare"]: ["runtime", "prepare", "."],
         ["clone"]: ["clone", "./project", "demo"],
+        ["fork"]: ["fork", "task-baseline", "small-fix"],
         ["baseline"]: ["baseline", "evaluation.json"],
         ["integrate"]: ["integrate", "claude"],
         ["ls"]: ["ls"],

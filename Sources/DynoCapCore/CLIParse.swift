@@ -47,6 +47,9 @@ private func parseInvocation(_ args: [String]) throws -> CLIInvocation {
     case "logs":
         let command = try parseLogs(commandArgs, &prefix)
         return try finishParse(prefix, ["logs"], .logs(command))
+    case "fork":
+        let command = try parseFork(commandArgs, &prefix)
+        return try finishParse(prefix, ["fork"], .fork(command))
     case "baseline":
         let command = try parseBaseline(commandArgs, &prefix)
         return try finishParse(prefix, ["baseline"], command)

@@ -12,6 +12,18 @@
   "paths": {},
   "components": {
     "schemas": {
+      "CandidateExecution": {
+        "description": "Printed by dynocap fork --json after verification and teardown.",
+        "type": "object",
+        "required": ["id", "baseline", "name", "exitCode", "workspaceMode"],
+        "properties": {
+          "id": { "type": "string" },
+          "baseline": { "type": "string" },
+          "name": { "type": "string" },
+          "exitCode": { "type": "integer" },
+          "workspaceMode": { "enum": ["copy-on-write", "archive"] }
+        }
+      },
       "EvaluationBaseline": {
         "description": "Printed by dynocap baseline --json after capture and teardown.",
         "type": "object",

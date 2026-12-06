@@ -23,6 +23,7 @@ Every exposed command, its output, and whether it accepts `--json`.
 | `dynocap diff`            | primary  | Terminal review or raw patch bytes         | no       | Content stream                                   |
 | `dynocap finish`          | primary  | Finish result                              | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap rm`              | primary  | Removal result                             | yes      | [JSON Schemas](json-schemas.mdx)                 |
+| `dynocap fork`            | advanced | Candidate verification status              | yes      | Candidate execution                              |
 | `dynocap run`             | advanced | Raw sandbox creation result                | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap ps`              | advanced | `ls` listing limited to raw sandboxes      | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap destroy`         | advanced | `rm` removal result                        | yes      | [JSON Schemas](json-schemas.mdx)                 |
@@ -59,6 +60,16 @@ Run `dynocap baseline evaluation.json --json` to capture the starting task for a
 Use a local project directory and unique candidate names matching the CLI sandbox name syntax. Put candidate patch files outside the project if you want them excluded from the imported workspace. The common verification command is an argument array. The deadline is 1–86400 seconds per verification command, and concurrency is a positive integer. Both settings are recorded for subsequent evaluation. Capture itself uses one offline task.
 
 The daemon imports the same working tree and sanitized Git history as `clone`, including eligible local changes. Keep the source files steady during import. The daemon freezes the guest workspace and retains the exact import archives, candidate patch bytes, and evaluation settings before teardown. Capture never applies a candidate or runs the verification command. Later host edits do not change the capture. Each invocation returns a distinct task ID that references that capture until its seven-day retention expires. Use `dynocap rm ID --purge` to delete it early.
+
+### `dynocap fork`
+
+Run `dynocap fork BASELINE NAME --json` once per candidate. Pass the task ID from `baseline` and a candidate name from its captured manifest. Start several commands against the same daemon to run concurrently.
+
+Each candidate gets an independent offline guest with two CPUs and 2 GiB of memory. The daemon admits up to two candidates total and honors lower per-baseline concurrency. Candidates waiting for a slot start in submission order within their baseline. Ordinary managed tasks and runtime preparation use the same admission boundary and run separately. The 30-minute sandbox TTL starts when a candidate is admitted and includes startup. The manifest deadline applies to the verification command.
+
+DynoCap clones the retained workspace disk on APFS when available. For older baselines and filesystems without clone support, it reconstructs the workspace from the saved import archives. It applies the named patch in the guest and runs the common command in `/workspace`. The guest is destroyed when the fork request finishes. Interrupt the client or run `dynocap rm NAME --force` to cancel a queued or running candidate.
+
+JSON contains `id`, `baseline`, `name`, the verification `exitCode`, and `workspaceMode` (`copy-on-write` or `archive`). Nonzero verification status is reported in the receipt. A rejected patch or infrastructure failure produces a CLI error. Verification stdout is retained as `verification.stdout` in the candidate task directory under the daemon home. Candidate result classification and patch export are subsequent additions.
 
 ### `dynocap integrate`
 
