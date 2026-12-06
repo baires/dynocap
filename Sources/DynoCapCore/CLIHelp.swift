@@ -150,7 +150,7 @@ let cliCommandSpecs: [CLICommandSpec] = [
     CLICommandSpec(
         path: ["clone"],
         group: .primary,
-        summary: "Create a named project sandbox from a directory or repository URL.",
+        summary: "Create a project sandbox from a directory or Git URL.",
         usage: "dynocap clone SOURCE NAME [OPTIONS]",
         flags: [
             CLIFlag(name: "--json", value: nil, summary: "Print a documented success or error object; suppress human progress."),
@@ -208,6 +208,13 @@ let cliCommandSpecs: [CLICommandSpec] = [
         see docs/reference/cli/json-schemas.mdx. JSON failures use stderr; see docs/reference/cli/errors.mdx.
         Terminal output highlights phases and expired deadlines. Use --no-color to disable highlighting.
         """,
+        allowsJSON: true
+    ),
+    CLICommandSpec(
+        path: ["baseline"], group: .primary, summary: "Capture an immutable evaluation baseline.",
+        usage: "dynocap baseline MANIFEST [--json]", flags: [jsonFlag],
+        examples: ["dynocap baseline evaluation.json --json"],
+        discussion: "Imports the local project into an offline task. Retains the imported tree and candidate patches before tearing down the guest.",
         allowsJSON: true
     ),
     CLICommandSpec(

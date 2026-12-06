@@ -185,3 +185,18 @@ With `--fix`, the report describes the state after repairs and adds `repairs`, i
 ```
 
 `status` is `fixed`, `failed`, or `skipped`. A runtime repair is skipped when the daemon restart failed. `note` reports side effects, such as where mismatched image files were moved.
+
+## Evaluation baseline receipt (`dynocap baseline --json`)
+
+| Field             | Type           | Meaning                                                                            |
+| ----------------- | -------------- | ---------------------------------------------------------------------------------- |
+| `schemaVersion`   | integer        | Receipt format, currently 1.                                                       |
+| `id`              | string         | Immutable task ID for this capture.                                                |
+| `directory`       | string         | Absolute host directory containing the retained capture.                           |
+| `workspaceSHA256` | string         | SHA-256 of the exact imported working-tree archive, `workspace.tar`.               |
+| `historySHA256`   | string or null | SHA-256 of the sanitized `history.tar`, or null for a project without Git history. |
+| `runtimeDigest`   | string         | Prepared runtime artifact selected at capture.                                     |
+| `patchDigests`    | object         | Candidate names mapped to SHA-256 hashes of their saved patch bytes.               |
+| `expiresAtUnix`   | integer        | Retention deadline measured from task creation.                                    |
+
+The directory contains `baseline.json` (the receipt) and `evaluation.json` (the resolved manifest). Candidate paths in the saved manifest are relative to this directory. Its project path records provenance. The retained archives supply the frozen inputs. The manifest input limit is 1 MiB and the retained capture limit is 256 MiB.

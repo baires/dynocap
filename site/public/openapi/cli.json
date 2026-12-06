@@ -12,6 +12,39 @@
   "paths": {},
   "components": {
     "schemas": {
+      "EvaluationBaseline": {
+        "description": "Printed by dynocap baseline --json after capture and teardown.",
+        "type": "object",
+        "required": [
+          "schemaVersion",
+          "id",
+          "directory",
+          "workspaceSHA256",
+          "historySHA256",
+          "runtimeDigest",
+          "patchDigests",
+          "expiresAtUnix"
+        ],
+        "properties": {
+          "schemaVersion": { "const": 1 },
+          "id": { "type": "string" },
+          "directory": { "type": "string" },
+          "workspaceSHA256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "historySHA256": {
+            "type": ["string", "null"],
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "runtimeDigest": { "type": "string" },
+          "patchDigests": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "expiresAtUnix": { "type": "integer" }
+        }
+      },
       "ListingRecord": {
         "description": "One element of the array printed by dynocap ls --json and dynocap ps --json.",
         "type": "object",

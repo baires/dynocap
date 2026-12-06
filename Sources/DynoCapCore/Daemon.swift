@@ -131,6 +131,15 @@ public final class Daemon {
                 }
                 let data: Data
                 switch command.op {
+                case "baseline":
+                    guard let path = command.manifestPath, path.hasPrefix("/") else { throw DynoCapError("absolute evaluation manifest path required") }
+                    let evaluation = try EvaluationManifest.read(path)
+                    var start = TaskCommand(op: "start")
+                    start.projectPath = evaluation.project
+                    start.runtimes = try runtimeSelections(evaluation.runtime)
+                    creationWatch.start(fd)
+                    let record = try tasks.start(start, evaluation: evaluation, cancellation: creationWatch.cancellation)
+                    data = try JSONEncoder().encode(record.evaluationBaseline)
                 case "start":
                     if let message = NetworkAdmission.rejection(
                         network: command.network ?? NetworkMode.none, requireOffline: command.requireOffline == true,

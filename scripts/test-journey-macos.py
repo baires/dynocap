@@ -24,6 +24,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import tarfile
 import tempfile
 import time
 
@@ -83,8 +84,51 @@ def check_client_registrations(prefix, project, scratch):
     print("PASS: project registration and removal for Claude Code, Codex, and Gemini CLI", flush=True)
 
 
+def check_evaluation_baseline(cli, project, scratch, runtime):
+    fixture = scratch / "evaluation"
+    fixture.mkdir()
+    source = fixture / "project"
+    shutil.copytree(project, source)
+    patch = fixture / "candidate.patch"
+    patch.write_bytes(b"--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1 @@\n-untracked notes\n+candidate\n")
+    manifest = {"schemaVersion": 1, "project": "project", "runtime": runtime,
+                "command": ["npm", "test"], "candidates": [{"name": "first", "patch": patch.name}],
+                "deadlineSeconds": 30, "concurrency": 1}
+    (fixture / "evaluation.json").write_text(json.dumps(manifest))
+    before = tree_digest(source)
+    receipt = json.loads(cli("baseline", "evaluation/evaluation.json", "--json").stdout)
+    assert receipt["schemaVersion"] == 1 and receipt["id"].startswith("task-")
+    output = pathlib.Path(receipt["directory"])
+    assert json.loads((output / "baseline.json").read_text()) == receipt
+    assert tree_digest(source) == before
+    patch_hash = hashlib.sha256(patch.read_bytes()).hexdigest()
+    assert receipt["patchDigests"] == {"first": patch_hash}
+    saved = json.loads((output / "evaluation.json").read_text())
+    assert saved["command"] == manifest["command"] and saved["runtime"] == runtime
+    assert saved["concurrency"] == 1 and saved["deadlineSeconds"] == 30
+    # A second capture with a missing input must roll back without touching the first.
+    patch.unlink()
+    failed = cli("baseline", "evaluation/evaluation.json", "--json", check=False)
+    assert failed.returncode and not failed.stdout
+    assert [entry["id"] for entry in json.loads(cli("ls", "--json").stdout)] == [receipt["id"]]
+    patch.write_text("different patch")
+    shutil.rmtree(source)
+    assert hashlib.sha256((output / saved["candidates"][0]["patch"]).read_bytes()).hexdigest() == patch_hash
+    for filename, field in [("workspace.tar", "workspaceSHA256"), ("history.tar", "historySHA256")]:
+        assert hashlib.sha256((output / filename).read_bytes()).hexdigest() == receipt[field]
+    with tarfile.open(output / "workspace.tar") as archive:
+        assert archive.extractfile("NOTES.md").read() == b"untracked notes\n"
+        assert b"// uncommitted on the host" in archive.extractfile("index.js").read()
+    assert cli("exec", receipt["id"], "--", "true", check=False).returncode != 0
+    assert json.loads(cli("ps", "--json").stdout) == []
+    cli("rm", receipt["id"], "--purge")
+    assert not output.exists()
+    print("PASS: frozen offline baseline preserves local edits, history and candidate bytes after source removal", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline-only", action="store_true", help="stop after the real-guest evaluation baseline check")
     parser.add_argument("--runtime", default="node:24", help="Node runtime selection to prepare and use")
     parser.add_argument("--binary", type=pathlib.Path, default=REPO / ".build/release/dynocap")
     parser.add_argument("--images", type=pathlib.Path, default=pathlib.Path.home() / ".dynocap/images")
@@ -149,6 +193,9 @@ def main():
             assert json.loads(cli("doctor", "--runtime", args.runtime, "--json").stdout)["ok"] is True
             print(f"PASS: doctor --fix ({prepared.seconds:.0f}s) prepares and verifies the runtime; doctor then exits 0", flush=True)
 
+            check_evaluation_baseline(cli, project, scratch, args.runtime)
+            if args.baseline_only:
+                return
             if args.runtime == "node:24":
                 check_client_registrations(prefix, project, scratch)
 

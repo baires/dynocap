@@ -4,6 +4,7 @@ import Darwin
 import Foundation
 
 public struct TaskCommand: Codable, Equatable {
+    public var manifestPath: String?
     public var op: String
     public var name: String?
     public var purge: Bool?
@@ -61,6 +62,7 @@ public struct TaskRecord: Codable {
     public var sourceUrl: String?
     public var sourceRevision: String?
     public var network: NetworkMode
+    var evaluationBaseline: EvaluationBaseline?
     var commands: [TaskCommandRecord] = []
     var logBytes: Int = 0
     var message: String?
@@ -158,7 +160,9 @@ final class TaskManager {
             try? fm.removeItem(at: entry.appendingPathComponent("workspace.ext4"))
             try? fm.removeItem(at: entry.appendingPathComponent("baseline"))
             try? fm.removeItem(at: entry.appendingPathComponent("final"))
-            for name in ["result.partial", "export.tar", "import.tar", "preview", "preview.partial", "preview-export.tar", "preview-tree"] {
+            if record.evaluationBaseline == nil { try? fm.removeItem(at: entry.appendingPathComponent("evaluation")) }
+            for name in ["evaluation.partial", "git.tar", "result.partial", "export.tar", "import.tar",
+                         "preview", "preview.partial", "preview-export.tar", "preview-tree"] {
                 try? fm.removeItem(at: entry.appendingPathComponent(name))
             }
         }
@@ -212,7 +216,7 @@ final class TaskManager {
         condition.unlock()
     }
     func start(
-        _ command: TaskCommand, cancellation: CreationCancellation = CreationCancellation(),
+        _ command: TaskCommand, evaluation: EvaluationManifest? = nil, cancellation: CreationCancellation = CreationCancellation(),
         progress: (CreationStage) -> Void = { _ in }
     ) throws -> TaskRecord {
         let started = ProcessInfo.processInfo.systemUptime
@@ -312,7 +316,7 @@ final class TaskManager {
             }
             defer { historyJob.waitIgnoringError() }
             _ = try hostTree("dynocap-workspace", ["pack", source, "project"], nil, input)
-            _ = try hostTree("dynocap-workspace", ["unpack", baseline.path], input, nil)
+            if evaluation == nil { _ = try hostTree("dynocap-workspace", ["unpack", baseline.path], input, nil) }
             _ = try historyJob.wait()
             if fm.fileExists(atPath: historyTar.path) { gitTar = historyTar }
         case .guestClone(let repo):
@@ -345,7 +349,7 @@ final class TaskManager {
             _ = try execute(id, ["/usr/local/bin/dynocap-agent", "unpack", "/workspace"], [], input, nil, 256 << 20)
             if let gitTar {
                 _ = try execute(id, ["/usr/local/bin/dynocap-agent", "unpack", "/workspace"], [], gitTar, nil, 256 << 20)
-                try fm.removeItem(at: gitTar)
+                if evaluation == nil { try fm.removeItem(at: gitTar) }
             }
         case .guestClone(let repo):
             let pinned = repo.ref.flatMap { CommitID.isValid($0) ? $0 : nil }
@@ -361,6 +365,15 @@ final class TaskManager {
             _ = try hostTree("dynocap-workspace", ["unpack", baseline.path], input, nil)
         }
         _ = try execute(id, ["/usr/local/bin/dynocap-agent", "freeze", "/workspace"], [], nil, nil, 1 << 20)
+        if let evaluation {
+            try rejectCreationCancellation(cancellation, stage: "baseline capture", name: nil, id: id)
+            try publishBaseline(evaluation, record: &record, archive: input, history: gitTar, cancellation: cancellation)
+            completed = true
+            do { try destroy(id) } catch {
+                throw DynoCapError("baseline " + id + " was published, but teardown failed", recovery: "Run dynocap rm " + id + " --force.")
+            }
+            return record
+        }
         if fm.fileExists(atPath: input.path) { try fm.removeItem(at: input) }
         measured("upload")
         record.sourceUrl = sourceURL
@@ -474,7 +487,7 @@ final class TaskManager {
         defer { condition.unlock() }
         guard var record = current, record.id == name else { return }
         let wasStarting = record.phase == "starting"
-        if record.resultDirectory == nil {
+        if record.resultDirectory == nil && record.evaluationBaseline == nil {
             record.phase = "interrupted"
             record.message = reason
             for index in record.commands.indices where record.commands[index].endedAtUnix == nil {

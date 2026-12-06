@@ -13,6 +13,7 @@ Every exposed command, its output, and whether it accepts `--json`.
 | `dynocap runtime prepare` | primary  | Preparation result                         | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap clone`           | primary  | Creation result                            | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap ls`              | primary  | Sandbox and result listing                 | yes      | [JSON Schemas](json-schemas.mdx)                 |
+| `dynocap baseline`        | primary  | Evaluation baseline receipt                | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap integrate`       | primary  | Project configuration status               | no       | Agent registration                               |
 | `dynocap doctor`          | primary  | Diagnostic report                          | yes      | [Troubleshoot](/how-to/troubleshoot-with-doctor) |
 | `dynocap logs`            | primary  | Replayed streams, or `--list` discovery    | no       | Content stream                                   |
@@ -35,6 +36,29 @@ Every exposed command, its output, and whether it accepts `--json`.
 ---
 
 ## Primary Workflow Commands
+
+### `dynocap baseline`
+
+Run `dynocap baseline evaluation.json --json` to capture the starting task for an evaluation. Prepare the selected runtime first. File paths resolve relative to the manifest’s directory.
+
+```json
+{
+  "schemaVersion": 1,
+  "project": "./project",
+  "candidates": [
+    { "name": "small-fix", "patch": "patches/small.diff" },
+    { "name": "rewrite", "patch": "patches/rewrite.diff" }
+  ],
+  "command": ["npm", "test"],
+  "runtime": "node:24",
+  "deadlineSeconds": 120,
+  "concurrency": 2
+}
+```
+
+Use a local project directory and unique candidate names matching the CLI sandbox name syntax. Put candidate patch files outside the project if you want them excluded from the imported workspace. The common verification command is an argument array. The deadline is 1–86400 seconds per verification command, and concurrency is a positive integer. Both settings are recorded for subsequent evaluation. Capture itself uses one offline task.
+
+The daemon imports the same working tree and sanitized Git history as `clone`, including eligible local changes. Keep the source files steady during import. The daemon freezes the guest workspace and retains the exact import archives, candidate patch bytes, and evaluation settings before teardown. Capture never applies a candidate or runs the verification command. Later host edits do not change the capture. Each invocation returns a distinct task ID that references that capture until its seven-day retention expires. Use `dynocap rm ID --purge` to delete it early.
 
 ### `dynocap integrate`
 

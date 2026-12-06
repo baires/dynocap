@@ -69,3 +69,7 @@ git apply --check '<patch-path>' && git apply '<patch-path>'
 - `git apply` applies the modifications directly to your working tree.
 
 This explicit two-step pattern ensures that a human developer or supervising workflow has final authority before changes merge into your active host repository.
+
+## Retaining a workspace for evaluation
+
+A [baseline capture](../reference/cli/commands.mdx#dynocap-baseline) pairs the same local import with a versioned evaluation manifest. Before tearing down the offline task, the daemon publishes the workspace and Git archives that it supplied to the guest. It also saves a copy of each candidate patch and records the archive hashes, patch hashes, and runtime digest. Later changes to a source path cannot alter those saved bytes. The task ID identifies this capture, including uncommitted edits that a Git commit ID alone could not identify.
