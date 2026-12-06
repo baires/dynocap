@@ -66,15 +66,18 @@ Use the connected DynoCap tools for guest work. If they are missing and the user
 
 Follow the doctor diagnostics if setup fails. Reopen the client in the project and verify it exposes `dynocap_task_start`. To disconnect, repeat the command with `--remove`. Only commands submitted through the guest execution tools run in Linux. The client’s own shell and editor still act on the host.
 
-| Tool                                                              | Use                                                                           |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `dynocap_task_start`                                              | Copy a local project or clone a repository into a task.                       |
-| `dynocap_task_exec`                                               | Run one command in `/workspace`. Read stdout, stderr, and the exit code.      |
-| `dynocap_diff`                                                    | Read the verified patch before keeping anything.                              |
-| `dynocap_task_finish`                                             | Export the patch and logs, then destroy the guest.                            |
-| `dynocap_ls`                                                      | List tasks.                                                                   |
-| `dynocap_rm`                                                      | Release a name. `force` discards a live guest. `purge` deletes a kept result. |
-| `dynocap_run` / `dynocap_exec` / `dynocap_ps` / `dynocap_destroy` | A raw guest with no project workspace.                                        |
+| Tool                                                              | Use                                                                                                  |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `dynocap_task_start`                                              | Copy a local project or clone a repository into a task.                                              |
+| `dynocap_task_exec`                                               | Run one command in `/workspace`. Read stdout, stderr, and the exit code.                             |
+| `dynocap_diff`                                                    | Read the verified patch before keeping anything.                                                     |
+| `dynocap_task_finish`                                             | Export the patch and logs, then destroy the guest.                                                   |
+| `dynocap_baseline`                                                | Capture an offline baseline. The manifest, project, and patches must stay inside the server roots.   |
+| `dynocap_fork`                                                    | Evaluate one candidate. Read the outcome. Logs and the patch are paths, not inline text.             |
+| `dynocap_compare`                                                 | Compare retained results. `select` exports one verified patch and does not change the host checkout. |
+| `dynocap_ls`                                                      | List tasks.                                                                                          |
+| `dynocap_rm`                                                      | Release a name. `force` discards a live guest. `purge` deletes a kept result.                        |
+| `dynocap_run` / `dynocap_exec` / `dynocap_ps` / `dynocap_destroy` | A raw guest with no project workspace.                                                               |
 
 `network` defaults to `none`. The server refuses `filtered` unless `DYNOCAP_MCP_ALLOW_FILTERED=1`, and refuses `nat` unless `DYNOCAP_MCP_ALLOW_NAT=1`. Do not tell the user to set those unless they asked for network.
 

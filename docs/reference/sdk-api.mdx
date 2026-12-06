@@ -147,6 +147,29 @@ Lists all active sandboxes and retained task records.
 
 Releases a named sandbox or purges retained task results.
 
+### `captureBaseline(manifestPath: string, options?: ClientOptions): Promise<EvaluationBaseline>`
+
+Captures an immutable offline baseline from an evaluation manifest. Returns the [baseline receipt](cli/json-schemas.mdx). `directory` is confined to the daemon home's `tasks` directory.
+
+### `forkCandidate(baseline: string, name: string, options?: ClientOptions): Promise<CandidateResult>`
+
+Evaluates one named candidate. The guest is destroyed before the promise resolves. The result matches the [candidate result](cli/json-schemas.mdx). `logs` and `resultDirectory` are paths, not file contents, and must stay inside the daemon task root.
+
+### `compareCandidates(names: string[], options?: ClientOptions & { select?: string }): Promise<CandidateComparison>`
+
+Compares retained results. `select` exports that candidate's verified patch to `changes.patch` in its result directory and leaves the host checkout unchanged. The comparison matches the [candidate comparison](cli/json-schemas.mdx).
+
+```ts
+const baseline = await captureBaseline("./evaluation.json");
+const good = await forkCandidate(baseline.id, "good");
+const bad = await forkCandidate(baseline.id, "bad");
+const risky = await forkCandidate(baseline.id, "risky");
+const comparison = await compareCandidates([good.name, bad.name, risky.name]);
+const selected = await compareCandidates([good.name, bad.name, risky.name], {
+  select: "good",
+});
+```
+
 ---
 
 ## Errors

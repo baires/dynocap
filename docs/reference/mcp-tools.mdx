@@ -80,6 +80,38 @@ Finalizes the task, destroys the guest VM, and exports verified patches and logs
 
 ---
 
+### `dynocap_baseline`
+
+Captures an offline evaluation baseline. `manifestPath`, the manifest's project, and every candidate patch must stay inside `DYNOCAP_MCP_ROOTS`. The result is the baseline receipt. Retained trees and patch bytes stay on disk.
+
+**Parameters:**
+
+- `manifestPath` _(string, required)_: Path of the evaluation manifest.
+
+---
+
+### `dynocap_fork`
+
+Evaluates one named candidate and destroys the guest before returning. The result is a bounded candidate summary: outcome, exit status, duration, sensitive paths, and paths to the logs and result directory. Log bodies and the patch are not inlined. Those paths stay inside the daemon task root.
+
+**Parameters:**
+
+- `baseline` _(string, required)_: Baseline task ID.
+- `name` _(string, required)_: Candidate name from the manifest.
+
+---
+
+### `dynocap_compare`
+
+Compares retained candidate results after the guests are gone. The summary lists outcome, exit status, duration, and sensitive paths. `select` exports that one candidate's verified patch into its result directory and returns `applyCommand`. The host checkout is not modified.
+
+**Parameters:**
+
+- `names` _(string[], required)_: Candidate names to compare.
+- `select` _(string, optional)_: Candidate to export. It must be one of `names`.
+
+---
+
 ### `dynocap_ls`
 
 Lists all active sandboxes and retained task records.

@@ -97,6 +97,9 @@ Once connected, your AI assistant can use the following tools:
 | `dynocap_task_exec`   | Runs a guest command in `/workspace` and returns bounded output. |
 | `dynocap_diff`        | Previews unified Git diffs of modifications made by the agent.   |
 | `dynocap_task_finish` | Exports the verified patch and logs, then destroys the guest.    |
+| `dynocap_baseline`    | Captures an offline baseline from an evaluation manifest.        |
+| `dynocap_fork`        | Evaluates one candidate and returns a bounded result summary.    |
+| `dynocap_compare`     | Compares retained results and can export one verified patch.     |
 | `dynocap_ls`          | Lists active sandboxes and retained task records.                |
 | `dynocap_rm`          | Destroys sandboxes or purges retained task directories.          |
 | `dynocap_run`         | Boots a raw Linux sandbox without a project tree.                |

@@ -37,6 +37,45 @@ export async function admitProjectPath(
   return resolved;
 }
 
+/** The manifest, its project, and every candidate patch must stay inside the configured roots. */
+export async function admitEvaluationManifest(
+  manifestPath: string,
+  policy: AccessPolicy
+): Promise<string> {
+  const manifest = await admitProjectPath(manifestPath, policy);
+  const bytes = await fs.readFile(manifest);
+  if (bytes.byteLength > 1 << 20)
+    throw new Error("evaluation manifest exceeds 1 MiB");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    throw new Error("invalid evaluation manifest");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new Error("invalid evaluation manifest");
+  const body = parsed as Record<string, unknown>;
+  if (typeof body.project !== "string" || body.project.length === 0)
+    throw new Error("invalid evaluation manifest");
+  if (!Array.isArray(body.candidates) || body.candidates.length === 0)
+    throw new Error("invalid evaluation manifest");
+  const base = path.dirname(manifest);
+  await admitProjectPath(path.resolve(base, body.project), policy);
+  for (const candidate of body.candidates) {
+    if (
+      !candidate ||
+      typeof candidate !== "object" ||
+      typeof (candidate as { patch?: unknown }).patch !== "string"
+    )
+      throw new Error("invalid evaluation manifest");
+    await admitProjectPath(
+      path.resolve(base, (candidate as { patch: string }).patch),
+      policy
+    );
+  }
+  return manifest;
+}
+
 export function admitRepositoryUrl(url: string, policy: AccessPolicy): void {
   const allowed = (policy.gitHosts ?? DEFAULT_GIT_HOSTS).map((host) =>
     host.trim().toLowerCase()

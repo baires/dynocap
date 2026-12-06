@@ -236,3 +236,5 @@ The directory contains `baseline.json` (the receipt) and `evaluation.json` (the 
 Each summary has `name`, `id`, `baseline`, `outcome`, `exitCode` (integer or null), `durationMS`, `patchApplied`, `patchDigest`, `sensitivePaths`, `resultDirectory`, and `expiresAtUnix`. Summaries omit log bodies.
 
 An export has `name`, `id`, `outcome`, `patch` (absolute path of `changes.patch`), `patchDigest`, `applyCommand`, `sensitivePaths`, `hostCheckout` (`unchanged`), `resultDirectory`, and `expiresAtUnix`. `applyCommand` is text to run later. Compare does not run it.
+
+`captureBaseline`, `forkCandidate`, and `compareCandidates` in `@dynocap/sdk` return these documents. The MCP tools `dynocap_baseline`, `dynocap_fork`, and `dynocap_compare` return the same fields as a bounded summary. Log files and patch bytes stay on disk; the summary carries their paths.
