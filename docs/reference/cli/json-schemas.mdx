@@ -216,14 +216,14 @@ The directory contains `baseline.json` (the receipt) and `evaluation.json` (the 
 | `exitCode`        | integer or null | Exit status of the command that decided the outcome. Null when evaluation stopped before a command exit.                                          |
 | `patchApplied`    | boolean         | True only after `git apply` exits 0. False when the patch was rejected, apply timed out, or evaluation stopped earlier.                           |
 | `durationMS`      | integer         | Milliseconds from candidate creation until the outcome was recorded, excluding teardown.                                                          |
-| `sensitivePaths`  | array           | Paths in the candidate patch that can run code on the host or in CI. Each item has `path`, `kind` (`added` or `modified`), and `reason`.          |
+| `sensitivePaths`  | array           | Recognized sensitive additions or modifications in Git-style patch headers. Each item has `path`, `kind` (`added` or `modified`), and `reason`.   |
 | `logs`            | object          | `patch` and `verification` are absolute paths to retained stdout, or null when that command did not run.                                          |
 | `resultDirectory` | string          | Absolute path of the published result. This is the verified-result reference.                                                                     |
 | `expiresAtUnix`   | integer         | Retention deadline measured from candidate task creation.                                                                                         |
 | `workspaceMode`   | string or null  | `copy-on-write` or `archive`. Null when the workspace disk was not prepared.                                                                      |
 | `message`         | string or null  | Explanation for `infrastructure_failure`, or for a timeout reported as an execution error. Null for pass, check failure, rejection, and exit 124. |
 
-`passed` means the verification command exited 0. `check_failed` means the patch applied and the verification command exited nonzero, other than the timeout status. `patch_rejected` means `git apply` rejected the patch and the verification command did not run. `timeout` means the patch command or the verification command exceeded the manifest deadline. `infrastructure_failure` means DynoCap could not evaluate the candidate, for example because the guest failed to boot or a retained input digest changed. The same document is stored as `result.json` in `resultDirectory` before the guest is destroyed. `candidate.patch` in that directory is the retained patch.
+`passed` means the verification command exited 0. `check_failed` means the patch applied and the verification command exited nonzero, other than the timeout status. `patch_rejected` means `git apply` rejected the patch and the verification command did not run. `timeout` means the patch or verification command returned exit 124, or DynoCap reported a command deadline error. `infrastructure_failure` means DynoCap could not evaluate the candidate, for example because the guest failed to boot or a retained input digest changed. The same document is stored as `result.json` in `resultDirectory` before the guest is destroyed. `candidate.patch` in that directory is the retained patch.
 
 ## Candidate comparison (`dynocap compare --json`)
 
@@ -237,4 +237,4 @@ Each summary has `name`, `id`, `baseline`, `outcome`, `exitCode` (integer or nul
 
 An export has `name`, `id`, `outcome`, `patch` (absolute path of `changes.patch`), `patchDigest`, `applyCommand`, `sensitivePaths`, `hostCheckout` (`unchanged`), `resultDirectory`, and `expiresAtUnix`. `applyCommand` is text to run later. Compare does not run it.
 
-`captureBaseline`, `forkCandidate`, and `compareCandidates` in `@dynocap/sdk` return these documents. The MCP tools `dynocap_baseline`, `dynocap_fork`, and `dynocap_compare` return the same fields as a bounded summary. Log files and patch bytes stay on disk; the summary carries their paths.
+`captureBaseline`, `forkCandidate`, and `compareCandidates` in `@dynocap/sdk` return these documents. See [MCP evaluation responses](../mcp-tools.mdx#evaluation-responses) for the bounded text format and field differences.

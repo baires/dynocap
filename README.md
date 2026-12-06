@@ -78,11 +78,11 @@ builds one with Go. See [Build and run](#build-and-run) for a raw sandbox.
 
 ### Connect a coding agent
 
-From your project, run `dynocap integrate claude` for Claude Code, `dynocap integrate codex` for OpenAI Codex, or `dynocap integrate gemini` for Gemini CLI. Restart the client there and look for `dynocap_task_start`. Use the same command with `--remove` to disconnect. For prerequisites, a local launcher, or manual setup in other clients, see the [MCP setup guide](docs/how-to/configure-mcp-server.mdx).
+With a CLI and MCP launcher that support project registration, run `dynocap integrate claude` for Claude Code, `dynocap integrate codex` for OpenAI Codex, or `dynocap integrate gemini` for Gemini CLI. Restart the client there and look for `dynocap_task_start`. Use the same command with `--remove` to disconnect. For prerequisites, a local launcher, or manual setup in other clients, see the [MCP setup guide](docs/how-to/configure-mcp-server.mdx).
 
 ### Capture an evaluation baseline
 
-Run `dynocap baseline evaluation.json --json` to retain one offline task’s starting workspace, sanitized Git history, runtime identity, and named candidate patches. The returned task ID identifies the capture after guest teardown. Use `dynocap fork BASELINE NAME` to run a candidate against it. The fork result distinguishes a passing check, a failing check, a rejected patch, a timeout, and an infrastructure failure, and remains available after the guest is destroyed. See the [manifest example](docs/reference/cli/commands.mdx#dynocap-baseline) and [result fields](docs/reference/cli/json-schemas.mdx#candidate-result-dynocap-fork---json).
+Run `dynocap baseline evaluation.json --json` to retain one offline task’s starting workspace, sanitized Git history, runtime identity, and named candidate patches. The returned task ID identifies the capture after guest teardown. Use `dynocap fork BASELINE NAME` to run a candidate against it. The fork result distinguishes a passing check, a failing check, a rejected patch, a timeout, and an infrastructure failure, and remains available after the guest is destroyed. Follow the [evaluation walkthrough](docs/how-to/evaluate-candidate-patches.mdx) to compare three candidates and export the selected patch through the CLI, SDK, or MCP.
 
 ### Agent skill
 

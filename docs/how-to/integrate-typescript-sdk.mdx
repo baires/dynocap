@@ -18,9 +18,11 @@ The SDK communicates directly with the local user daemon over UNIX domain socket
 npm install @dynocap/sdk
 ```
 
-Requires Node 20+ and a prepared `dynocap` daemon on the host (`dynocap doctor --fix`).
+Requires Node 20+ and a compatible signed DynoCap CLI on the same Mac. Use a package version that matches your CLI release. Prepare the host with `dynocap doctor --fix`.
 
-Working from a checkout of the `dynocap` repository instead? `sdk/typescript` and `sdk/mcp` are plain siblings there, not an npm workspace: build the SDK first (`npm run build --prefix sdk/typescript`), and `sdk/mcp` picks it up automatically via its own `file:../typescript` dependency.
+For unreleased APIs, build the CLI and SDK from the same checkout. In that checkout, run `npm ci --prefix sdk/typescript` and `npm run build --prefix sdk/typescript`. To use that SDK in another project, run `npm pack /absolute/path/to/dynocap/sdk/typescript` and install the resulting tarball with `npm install ./dynocap-sdk-<version>.tgz`. The checkout's MCP package links to the sibling SDK for development.
+
+The evaluation APIs were added after v0.4.0. See the [SDK evaluation walkthrough](evaluate-candidate-patches.mdx#run-the-same-evaluation-through-the-sdk) for a complete example.
 
 ---
 

@@ -147,28 +147,36 @@ Lists all active sandboxes and retained task records.
 
 Releases a named sandbox or purges retained task results.
 
-### `captureBaseline(manifestPath: string, options?: ClientOptions): Promise<EvaluationBaseline>`
+## Candidate evaluation
 
-Captures an immutable offline baseline from an evaluation manifest. Returns the [baseline receipt](cli/json-schemas.mdx). `directory` is confined to the daemon home's `tasks` directory.
+All three functions accept an optional `home` to select the daemon. If you override the daemon home, use the same canonical absolute path for the daemon and the SDK. A symlink spelling such as `/tmp` on macOS can cause the SDK to reject a returned path as outside the daemon task root. Use matching CLI and SDK builds. For a complete example, see [Evaluate competing patches](../how-to/evaluate-candidate-patches.mdx#run-the-same-evaluation-through-the-sdk).
 
-### `forkCandidate(baseline: string, name: string, options?: ClientOptions): Promise<CandidateResult>`
-
-Evaluates one named candidate. The guest is destroyed before the promise resolves. The result matches the [candidate result](cli/json-schemas.mdx). `logs` and `resultDirectory` are paths, not file contents, and must stay inside the daemon task root.
-
-### `compareCandidates(names: string[], options?: ClientOptions & { select?: string }): Promise<CandidateComparison>`
-
-Compares retained results. `select` exports that candidate's verified patch to `changes.patch` in its result directory and leaves the host checkout unchanged. The comparison matches the [candidate comparison](cli/json-schemas.mdx).
+### `captureBaseline`
 
 ```ts
-const baseline = await captureBaseline("./evaluation.json");
-const good = await forkCandidate(baseline.id, "good");
-const bad = await forkCandidate(baseline.id, "bad");
-const risky = await forkCandidate(baseline.id, "risky");
-const comparison = await compareCandidates([good.name, bad.name, risky.name]);
-const selected = await compareCandidates([good.name, bad.name, risky.name], {
-  select: "good",
-});
+captureBaseline(manifestPath: string, options?: { home?: string }): Promise<EvaluationBaseline>
 ```
+
+Captures an offline baseline from an [evaluation manifest](cli/commands.mdx#dynocap-baseline). Relative manifest paths resolve from the caller's working directory. Returns an [`EvaluationBaseline` receipt](cli/json-schemas.mdx#evaluation-baseline-receipt-dynocap-baseline---json). Its `directory` is within the daemon home's `tasks` directory.
+
+### `forkCandidate`
+
+```ts
+forkCandidate(baseline: string, name: string, options?: { home?: string }): Promise<CandidateResult>
+```
+
+Evaluates one named candidate from a baseline ID and returns a [`CandidateResult`](cli/json-schemas.mdx#candidate-result-dynocap-fork---json) after teardown. Multiple calls can be in flight under [daemon admission](cli/commands.mdx#dynocap-fork). Inspect `outcome` even when the promise resolves. A request error rejects the promise. The `CandidateLogs` paths and the `resultDirectory` are within the daemon task root.
+
+### `compareCandidates`
+
+```ts
+compareCandidates(
+  names: readonly string[],
+  options?: { home?: string; select?: string },
+): Promise<CandidateComparison>
+```
+
+Returns a [`CandidateComparison`](cli/json-schemas.mdx#candidate-comparison-dynocap-compare---json) with one `CandidateSummary` per name or immutable task ID. To include a `CandidateExport`, set `select` to one of the candidates being compared. Export eligibility and retention follow [`dynocap compare`](cli/commands.mdx#dynocap-compare). The returned `SensitivePath` entries describe changes identified by the sensitive-path scan.
 
 ---
 

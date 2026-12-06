@@ -11,7 +11,7 @@ Install the release matching your signed CLI on the local Apple Silicon Mac, for
 
 ## Connect a client
 
-With Node 20+, the signed DynoCap CLI, a prepared runtime, and the matching `dynocap-mcp` launcher on PATH, run the command for your coding client from the project directory:
+Version 0.4.0 supports [manual stdio setup](https://dynocap.dev/docs/how-to/configure-mcp-server#manual-setup-for-other-clients). Automatic registration was added after that release. With Node 20+, a signed CLI that includes `integrate`, a prepared runtime, and a matching `dynocap-mcp` launcher on PATH, run the command for your coding client from the project directory:
 
 ```sh
 dynocap integrate claude  # Claude Code
@@ -37,7 +37,7 @@ client, not from command-line flags:
 Project roots constrain local imports. The MCP server uses the selected DynoCap daemon home for task operations. The client’s own shell and editing tools retain their host permissions.
 
 See the [MCP tools reference](https://github.com/baires/dynocap/blob/main/docs/reference/mcp-tools.mdx)
-for the full tool list and their inputs.
+for the full tool list and their inputs. With a matching build that includes the evaluation tools, you can [test and compare three candidate patches](https://dynocap.dev/docs/how-to/evaluate-candidate-patches#ask-an-mcp-connected-agent-to-evaluate-the-patches).
 
 ## Local development
 

@@ -1,0 +1,143 @@
+---
+title: "Evaluate competing patches"
+description: "Test three patches against one frozen project with DynoCap, compare their results, and export one patch."
+sidebar_position: 7
+---
+
+# Evaluate competing patches
+
+Use one [evaluation baseline](../explanation/git-workspaces-and-patches.mdx#retaining-a-workspace-for-evaluation) to run the same check against three patches in separate Linux guests. Then compare the results and export the patch you choose.
+
+Use a signed DynoCap build that supports [`baseline`](../reference/cli/commands.mdx#dynocap-baseline), [`fork`](../reference/cli/commands.mdx#dynocap-fork), and [`compare`](../reference/cli/commands.mdx#dynocap-compare). These commands were added after v0.4.0. [Build from source](../tutorials/getting-started.mdx) if your installed release lacks them. The CLI example uses `jq` to read JSON.
+
+## Prepare a project and three patches
+
+The fixture uses Node.js without npm dependencies. Review the diagnostics before running the repair, which can download runtime inputs.
+
+```sh
+dynocap doctor --runtime node:24
+dynocap doctor --fix --runtime node:24
+```
+
+In a fresh directory, create the project, patches, and [evaluation manifest](../reference/cli/commands.mdx#dynocap-baseline). The patches sit beside the project so the guest's workspace contains only the files under test.
+
+```sh
+mkdir -p project patches
+printf 'module.exports = 1;\n' > project/value.cjs
+
+write_patch() {
+  cat <<PATCH
+diff --git a/value.cjs b/value.cjs
+--- a/value.cjs
++++ b/value.cjs
+@@ -1 +1 @@
+-module.exports = $1;
++module.exports = $2;
+PATCH
+}
+write_patch 1 2 > patches/eval-good.patch
+write_patch 1 3 > patches/eval-bad.patch
+write_patch 0 2 > patches/eval-stale.patch
+
+cat > evaluation.json <<'JSON'
+{
+  "schemaVersion": 1,
+  "project": "./project",
+  "candidates": [
+    { "name": "eval-good", "patch": "patches/eval-good.patch" },
+    { "name": "eval-bad", "patch": "patches/eval-bad.patch" },
+    { "name": "eval-stale", "patch": "patches/eval-stale.patch" }
+  ],
+  "command": ["node", "-e", "require('node:assert/strict').equal(require('./value.cjs'), 2)"],
+  "runtime": "node:24",
+  "deadlineSeconds": 30,
+  "concurrency": 2
+}
+JSON
+```
+
+## Capture, evaluate, and compare with the CLI
+
+Capture once. Start one [`fork`](../reference/cli/commands.mdx#dynocap-fork) per candidate and wait for their result records before comparing. The daemon admits two at a time in this example.
+
+```sh
+dynocap baseline evaluation.json --json > baseline.json
+baseline_id=$(jq -er .id baseline.json)
+
+dynocap fork "$baseline_id" eval-good --json > good.json & good_pid=$!
+dynocap fork "$baseline_id" eval-bad --json > bad.json & bad_pid=$!
+dynocap fork "$baseline_id" eval-stale --json > stale.json & stale_pid=$!
+wait "$good_pid" "$bad_pid" "$stale_pid"
+
+dynocap compare eval-good eval-bad eval-stale
+```
+
+| Candidate    | Expected outcome | What the run established                                             |
+| ------------ | ---------------- | -------------------------------------------------------------------- |
+| `eval-good`  | `passed`         | The patch applied and the check found the value `2`.                 |
+| `eval-bad`   | `check_failed`   | The patch applied and the check found `3`.                           |
+| `eval-stale` | `patch_rejected` | The patch expected a different starting line. The check was skipped. |
+
+Read `outcome` in each [candidate result](../reference/cli/json-schemas.mdx#candidate-result-dynocap-fork---json). A successful `fork` exit means DynoCap published the record. For a failed check, use `logs.verification` to find its retained stdout, or read `result.json` in the result directory for the full record.
+
+## Export the chosen patch
+
+```sh
+dynocap compare eval-good eval-bad eval-stale --select eval-good --json > selected.json
+patch_path=$(jq -er .export.patch selected.json)
+git -C project apply --check "$patch_path"
+cat project/value.cjs
+```
+
+The value on the host is still `1`. Review the patch and any `export.sensitivePaths` before applying it. The [export](../reference/cli/commands.mdx#dynocap-compare) contains the original submitted patch, verified against the frozen workspace. Changes made by the verification command stay in the guest. Apply the patch yourself from the intended host checkout when ready. The patch path remains available until the candidate result expires or is purged. [Result retention](../explanation/task-lifecycle-and-ttl.mdx)
+
+To rerun the fixture under the same names, purge the first run's candidates and baseline or choose fresh candidate names before capture.
+
+```sh
+for receipt in good.json bad.json stale.json baseline.json; do
+  dynocap rm "$(jq -er .id "$receipt")" --purge
+done
+```
+
+## Run the same evaluation through the SDK
+
+Use a matching [SDK build](integrate-typescript-sdk.mdx#installation). From the fixture directory, pass the manifest to [`captureBaseline`](../reference/sdk-api.mdx#capturebaseline), start one [`forkCandidate`](../reference/sdk-api.mdx#forkcandidate) call per name, and review the summaries before exporting with [`compareCandidates`](../reference/sdk-api.mdx#comparecandidates).
+
+```ts
+import {
+  captureBaseline,
+  compareCandidates,
+  forkCandidate,
+} from "@dynocap/sdk";
+
+const baseline = await captureBaseline("./evaluation.json");
+const names = ["eval-good", "eval-bad", "eval-stale"];
+const results = await Promise.all(
+  names.map((name) => forkCandidate(baseline.id, name))
+);
+const comparison = await compareCandidates(results.map((result) => result.id));
+console.table(
+  comparison.candidates.map(({ name, outcome }) => ({ name, outcome }))
+);
+
+if (
+  comparison.candidates.find(({ name }) => name === "eval-good")?.outcome ===
+  "passed"
+) {
+  const { export: selected } = await compareCandidates(["eval-good"], {
+    select: "eval-good",
+  });
+  console.log(selected?.patch, selected?.sensitivePaths);
+}
+```
+
+## Ask an MCP-connected agent to evaluate the patches
+
+In your [MCP client](configure-mcp-server.mdx), check for [`dynocap_baseline`](../reference/mcp-tools.mdx#dynocap_baseline), [`dynocap_fork`](../reference/mcp-tools.mdx#dynocap_fork), and [`dynocap_compare`](../reference/mcp-tools.mdx#dynocap_compare). The MCP server's project roots must cover the fixture directory, including its manifest, project, and patches.
+
+Give the agent the absolute path to `evaluation.json` and ask it to run this workflow using the DynoCap tools. Ask it to stop after export.
+
+1. Call `dynocap_baseline` with `{"manifestPath": "/absolute/path/to/evaluation.json"}`.
+2. Call `dynocap_fork` with `{"baseline": "<baseline receipt id>", "name": "eval-good"}`, then repeat for `eval-bad` and `eval-stale`. The client can submit these calls concurrently if it supports parallel tool calls.
+3. Call `dynocap_compare` with `{"names": ["eval-good", "eval-bad", "eval-stale"]}`. Report the three outcomes and any sensitive-path findings.
+4. If `eval-good` passed, repeat the comparison with `"select": "eval-good"` added to the arguments. Return the exported patch path and its sensitive-path findings for host review.

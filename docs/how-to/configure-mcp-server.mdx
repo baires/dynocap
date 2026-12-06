@@ -10,9 +10,9 @@ Use the coding client on the same Apple Silicon Mac as the DynoCap daemon. The c
 
 ## Prepare the host
 
-Use a signed CLI that lists `integrate` in `dynocap help integrate`. Run `dynocap doctor .` from the project you want to import. Review any suggested repairs before running `dynocap doctor --fix .`, which may download a guest image or runtime inputs.
+Start with a [signed DynoCap CLI](../tutorials/getting-started.mdx). For automatic project registration, check that `dynocap help integrate` shows the command. Run `dynocap doctor .` from the project you want to import. Review any suggested repairs before running `dynocap doctor --fix .`, which may download a guest image or runtime inputs.
 
-Both the terminal and the coding client need Node 20+ and the matching `dynocap-mcp` launcher on PATH. If you already have them, skip to registration. To build the launcher from this repository, run the following from the checkout after [building the signed CLI](../tutorials/getting-started.mdx). The npm install steps may download dependencies.
+Both the terminal and the coding client need Node 20+ and the matching `dynocap-mcp` launcher on PATH. If you already have them, continue to registration or manual setup. To build the launcher from this repository, run the following from the checkout after [building the signed CLI](../tutorials/getting-started.mdx). The npm install steps may download dependencies.
 
 ```sh
 npm ci --prefix sdk/typescript
@@ -27,13 +27,13 @@ Start your client from that shell to inherit PATH. Codex registration also uses 
 
 ## Install from npm or find the registry listing
 
-On the Mac that runs the signed DynoCap CLI, prepare the project runtime with `dynocap doctor --fix .`. Install the MCP package version matching your CLI. For example, for the 0.4.0 release:
+Install the MCP package version matching your CLI. For example, for the 0.4.0 release:
 
 ```sh
 npm install --global @dynocap/mcp@0.4.0
 ```
 
-A stdio client can also launch `npx -y @dynocap/mcp@0.4.0` with `DYNOCAP_MCP_ROOTS` set to the absolute project path. The first launch may download the package. The project registration commands below require a CLI version that includes `integrate`.
+A stdio client can also launch `npx -y @dynocap/mcp@0.4.0` with `DYNOCAP_MCP_ROOTS` set to the absolute project path. The first launch may download the package. Version 0.4.0 supports manual stdio setup. Project registration and the evaluation tools were added after that release. To use them, install a matching CLI and MCP package that include them or build both from the same checkout as shown above.
 
 The official MCP Registry name is `io.github.baires/dynocap`. After the first registry-enabled release, its version record identifies the npm package, exact version and stdio transport. Direct npm installation works while listing publication is pending. [Official version lookup](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.baires%2Fdynocap/versions/latest)
 
@@ -89,7 +89,7 @@ Restart the client and check for the DynoCap tools. The root limits local projec
 
 ## Available MCP Tools
 
-Once connected, your AI assistant can use the following tools:
+Once connected, check your client's tool list. For the complete reference, see [MCP tools](../reference/mcp-tools.mdx). If your server lists the evaluation tools, follow [Evaluate competing patches](evaluate-candidate-patches.mdx#ask-an-mcp-connected-agent-to-evaluate-the-patches).
 
 | MCP Tool              | Purpose                                                          |
 | :-------------------- | :--------------------------------------------------------------- |
@@ -104,6 +104,7 @@ Once connected, your AI assistant can use the following tools:
 | `dynocap_rm`          | Destroys sandboxes or purges retained task directories.          |
 | `dynocap_run`         | Boots a raw Linux sandbox without a project tree.                |
 | `dynocap_exec`        | Executes a command inside a raw sandbox.                         |
+| `dynocap_ps`          | Lists active raw sandboxes.                                      |
 | `dynocap_destroy`     | Destroys a raw sandbox.                                          |
 
 ---
