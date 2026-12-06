@@ -2,6 +2,20 @@ import { SandboxError } from "./lib/errors.ts";
 import { boot, destroy, exec, list, type SandboxInfo } from "./lib/daemon.ts";
 import { transfer } from "./lib/tasks.ts";
 export { Task, listManaged, removeManaged } from "./task.ts";
+export {
+  captureBaseline,
+  forkCandidate,
+  compareCandidates,
+} from "./evaluation.ts";
+export type {
+  EvaluationBaseline,
+  CandidateResult,
+  CandidateLogs,
+  CandidateSummary,
+  CandidateExport,
+  CandidateComparison,
+  SensitivePath,
+} from "./evaluation.ts";
 export type {
   TaskOptions,
   TaskInfo,

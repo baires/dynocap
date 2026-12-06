@@ -20,9 +20,11 @@ import json
 import os
 import pathlib
 import platform
+import shlex
 import shutil
 import signal
 import subprocess
+import tarfile
 import tempfile
 import time
 
@@ -51,8 +53,315 @@ def tree_digest(root):
     return digest.hexdigest()
 
 
+def check_client_registrations(prefix, project, scratch):
+    # Exercise project registration with the same signed CLI, daemon and runtime.
+    client_project = scratch / "client-project"
+    shutil.copytree(project, client_project)
+    launcher = scratch / "bin" / "dynocap-mcp"
+    launcher.parent.mkdir()
+    launcher.write_text("#!/bin/sh\nexec node " + shlex.quote(str(REPO / "sdk/mcp/dist/bin.js")) + " \"$@\"\n")
+    launcher.chmod(0o755)
+    client_env = {**os.environ, "PATH": str(launcher.parent) + os.pathsep + os.environ["PATH"]}
+    (client_project / "answer.txt").write_text("41\n")
+    for client in ("claude", "codex", "gemini"):
+        for _ in range(2):
+            subprocess.run(prefix + ["integrate", client], cwd=client_project,
+                           env=client_env, check=True, timeout=60)
+        if client == "codex":
+            import tomllib
+            settings = tomllib.loads((client_project / ".codex/config.toml").read_text())
+            server = settings["mcp_servers"]["dynocap"]
+        else:
+            filename = ".mcp.json" if client == "claude" else ".gemini/settings.json"
+            server = json.loads((client_project / filename).read_text())["mcpServers"]["dynocap"]
+        registered = tree_digest(client_project)
+        subprocess.run(["node", REPO / "sdk/mcp/tests/journey/project-registration.mjs",
+                        client_project, json.dumps(server)], env=client_env, check=True, timeout=300)
+        assert tree_digest(client_project) == registered
+        for _ in range(2):
+            subprocess.run(prefix + ["integrate", client, "--remove"], cwd=client_project,
+                           env=client_env, check=True, timeout=60)
+    print("PASS: project registration and removal for Claude Code, Codex, and Gemini CLI", flush=True)
+
+
+def check_evaluation_baseline(cli, project, scratch, runtime):
+    fixture = scratch / "evaluation"
+    fixture.mkdir()
+    source = fixture / "project"
+    shutil.copytree(project, source)
+    patch = fixture / "candidate.patch"
+    patch.write_bytes(b"--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1 @@\n-untracked notes\n+candidate\n")
+    manifest = {"schemaVersion": 1, "project": "project", "runtime": runtime,
+                "command": ["npm", "test"], "candidates": [{"name": "first", "patch": patch.name}],
+                "deadlineSeconds": 30, "concurrency": 1}
+    (fixture / "evaluation.json").write_text(json.dumps(manifest))
+    before = tree_digest(source)
+    receipt = json.loads(cli("baseline", "evaluation/evaluation.json", "--json").stdout)
+    assert receipt["schemaVersion"] == 1 and receipt["id"].startswith("task-")
+    output = pathlib.Path(receipt["directory"])
+    assert json.loads((output / "baseline.json").read_text()) == receipt
+    assert tree_digest(source) == before
+    patch_hash = hashlib.sha256(patch.read_bytes()).hexdigest()
+    assert receipt["patchDigests"] == {"first": patch_hash}
+    saved = json.loads((output / "evaluation.json").read_text())
+    assert saved["command"] == manifest["command"] and saved["runtime"] == runtime
+    assert saved["concurrency"] == 1 and saved["deadlineSeconds"] == 30
+    # A second capture with a missing input must roll back without touching the first.
+    patch.unlink()
+    failed = cli("baseline", "evaluation/evaluation.json", "--json", check=False)
+    assert failed.returncode and not failed.stdout
+    assert [entry["id"] for entry in json.loads(cli("ls", "--json").stdout)] == [receipt["id"]]
+    patch.write_text("different patch")
+    shutil.rmtree(source)
+    assert hashlib.sha256((output / saved["candidates"][0]["patch"]).read_bytes()).hexdigest() == patch_hash
+    for filename, field in [("workspace.tar", "workspaceSHA256"), ("history.tar", "historySHA256")]:
+        assert hashlib.sha256((output / filename).read_bytes()).hexdigest() == receipt[field]
+    with tarfile.open(output / "workspace.tar") as archive:
+        assert archive.extractfile("NOTES.md").read() == b"untracked notes\n"
+        assert b"// uncommitted on the host" in archive.extractfile("index.js").read()
+    assert cli("exec", receipt["id"], "--", "true", check=False).returncode != 0
+    assert json.loads(cli("ps", "--json").stdout) == []
+    cli("rm", receipt["id"], "--purge")
+    assert not output.exists()
+    print("PASS: frozen offline baseline preserves local edits, history and candidate bytes after source removal", flush=True)
+
+
+def check_candidate_forks(cli, prefix, project, scratch, runtime):
+    fixture = scratch / "fork-evaluation"
+    fixture.mkdir()
+    names = ["first", "second", "third", "cancelled"]
+    candidates = []
+    for name in names:
+        patch = fixture / (name + ".patch")
+        patch.write_text(f"--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1 @@\n-untracked notes\n+{name}\n")
+        candidates.append({"name": name, "patch": patch.name})
+    manifest = fixture / "evaluation.json"
+    manifest.write_text(json.dumps({"schemaVersion": 1, "project": str(project), "runtime": runtime,
+                                    "candidates": candidates, "command": ["sh", "-ec",
+                                        "test ! -e sibling-marker; touch sibling-marker; sleep 8; cat NOTES.md"],
+                                    "deadlineSeconds": 30, "concurrency": 2}))
+    before = tree_digest(project)
+    baseline = json.loads(cli("baseline", str(manifest), "--json").stdout)
+    children = {}
+    disk = pathlib.Path(baseline["directory"]) / "frozen-workspace.ext4"
+    assert disk.is_file(), "expected APFS fixture to retain the frozen workspace disk"
+
+    def launch(name):
+        children[name] = subprocess.Popen(prefix + ["fork", baseline["id"], name, "--json"],
+                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def running():
+        return {entry["name"] for entry in json.loads(cli("ls", "--json").stdout) if entry["phase"] == "running"}
+
+    def wait_running(expected):
+        for _ in range(100):
+            if expected <= running():
+                return
+            time.sleep(0.1)
+        raise AssertionError(f"forks did not start: {running()}")
+
+    try:
+        launch("first")
+        launch("second")
+        wait_running({"first", "second"})
+        launch("third")
+        launch("cancelled")
+        time.sleep(0.5)
+        assert all(child.poll() is None for child in children.values()), "queued candidate exited early"
+        assert "third" not in running() and "cancelled" not in running()
+        cli("rm", "cancelled", "--force")
+        _, error = children["cancelled"].communicate(timeout=15)
+        assert children["cancelled"].returncode and "cancelled" in error, error
+        cli("rm", "first", "--force")
+        wait_running({"third"})
+        _, error = children["first"].communicate(timeout=15)
+        assert children["first"].returncode, error
+        for name in ("second", "third"):
+            child = children[name]
+            stdout, stderr = child.communicate(timeout=60)
+            assert child.returncode == 0, stderr
+            result = json.loads(stdout)
+            assert result["schemaVersion"] == 1 and result["outcome"] == "passed", result
+            assert result["exitCode"] == 0 and result["baseline"] == baseline["id"], result
+            assert result["workspaceMode"] == "copy-on-write", result
+            output = pathlib.Path(result["logs"]["verification"])
+            assert output.is_file() and output.read_text().strip() == name, result
+            assert pathlib.Path(result["resultDirectory"], "result.json").is_file()
+            cli("rm", result["id"], "--purge")
+        assert tree_digest(project) == before
+
+        # Crash with a candidate running and use the normal startup path to recover.
+        launch("second")
+        wait_running({"second"})
+        daemon_home = pathlib.Path(prefix[2])
+        identity = json.loads((daemon_home / "daemon.json").read_text())
+        os.kill(identity["pid"], signal.SIGKILL)
+        child = children["second"]
+        child.communicate(timeout=30)
+        assert child.returncode != 0
+        entries = json.loads(cli("ls", "--json").stdout)
+        interrupted = next(entry for entry in entries if entry["name"] == "second")
+        assert interrupted["phase"] == "interrupted", interrupted
+        assert not (daemon_home / "tasks" / interrupted["id"] / "workspace.ext4").exists()
+        assert disk.is_file()
+        cli("rm", interrupted["id"], "--purge")
+        cli("rm", baseline["id"], "--purge")
+    finally:
+        for child in children.values():
+            if child.poll() is None:
+                child.terminate()
+                child.communicate(timeout=15)
+    print("PASS: two offline candidates run concurrently, queued and running forks cancel, siblings and host stay independent", flush=True)
+
+
+def check_candidate_results(cli, project, scratch, runtime):
+    fixture = scratch / "result-evaluation"
+    fixture.mkdir()
+    command = ["sh", "-c",
+               "if grep -qx pass NOTES.md; then echo pass; exit 0; "
+               "elif grep -qx fail NOTES.md; then echo fail; exit 3; "
+               "elif grep -qx slow NOTES.md; then sleep 30; "
+               "else echo other; exit 2; fi"]
+
+    def notes_patch(text):
+        return f"--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1 @@\n-untracked notes\n+{text}\n"
+
+    specs = [
+        ("pass", notes_patch("pass"), "passed"),
+        ("fail", notes_patch("fail"), "check_failed"),
+        ("rejected", "not a unified diff\n", "patch_rejected"),
+        ("slow", notes_patch("slow"), "timeout"),
+        ("broken", notes_patch("pass"), "infrastructure_failure"),
+    ]
+    candidates = []
+    for name, body, _ in specs:
+        patch = fixture / (name + ".patch")
+        patch.write_text(body)
+        candidates.append({"name": name, "patch": patch.name})
+    manifest = fixture / "evaluation.json"
+    manifest.write_text(json.dumps({
+        "schemaVersion": 1, "project": str(project), "runtime": runtime, "candidates": candidates,
+        "command": command, "deadlineSeconds": 2, "concurrency": 1}))
+    before = tree_digest(project)
+    baseline = json.loads(cli("baseline", str(manifest), "--json").stdout)
+    seen = set()
+    durations = {}
+    try:
+        for name, _, outcome in specs:
+            if name == "broken":
+                archive = pathlib.Path(baseline["directory"]) / "workspace.tar"
+                archive.write_bytes(archive.read_bytes() + b"\n")
+            started = time.monotonic()
+            result = json.loads(cli("fork", baseline["id"], name, "--json", timeout=90).stdout)
+            durations[name] = time.monotonic() - started
+            assert result["schemaVersion"] == 1 and result["outcome"] == outcome, result
+            assert result["baseline"] == baseline["id"] and result["name"] == name, result
+            assert result["runtime"] == runtime and result["command"] == command, result
+            assert result["patchDigest"] == baseline["patchDigests"][name], result
+            assert result["durationMS"] >= 0, result
+            assert abs(result["expiresAtUnix"] - (time.time() + 7 * 86400)) < 180, result
+            saved = json.loads(pathlib.Path(result["resultDirectory"], "result.json").read_text())
+            assert saved == result, saved
+            listed = {entry["name"]: entry for entry in json.loads(cli("ls", "--json").stdout)}
+            assert listed[name]["resultDirectory"] == result["resultDirectory"], listed[name]
+            assert listed[name]["resultExpiresAtUnix"] == result["expiresAtUnix"], listed[name]
+            assert not (pathlib.Path(result["resultDirectory"]).parent / "workspace.ext4").exists()
+            seen.add(outcome)
+            if outcome == "passed":
+                assert result["exitCode"] == 0 and result["message"] is None, result
+                assert pathlib.Path(result["logs"]["verification"]).read_text().strip() == "pass"
+                assert listed[name]["phase"] == "completed"
+            elif outcome == "check_failed":
+                assert result["exitCode"] == 3 and result["message"] is None, result
+                assert pathlib.Path(result["logs"]["verification"]).read_text().strip() == "fail"
+                assert listed[name]["phase"] == "failed"
+            elif outcome == "patch_rejected":
+                assert result["exitCode"] not in (0, 124) and result["logs"]["verification"] is None, result
+                assert pathlib.Path(result["logs"]["patch"]).is_file()
+            elif outcome == "timeout":
+                assert result["exitCode"] == 124 and result["message"] is None, result
+                assert durations["slow"] < durations["pass"] + 20, durations
+            else:
+                assert result["exitCode"] is None and result["logs"]["patch"] is None, result
+                assert result["logs"]["verification"] is None and "digest" in result["message"], result
+            applied = outcome in ("passed", "check_failed", "timeout")
+            assert result["patchApplied"] is applied and result["sensitivePaths"] == [], result
+            retained = pathlib.Path(result["resultDirectory"]) / "candidate.patch"
+            assert retained.is_file() and hashlib.sha256(retained.read_bytes()).hexdigest() == result["patchDigest"], result
+        assert seen == {"passed", "check_failed", "patch_rejected", "timeout", "infrastructure_failure"}
+        assert tree_digest(project) == before
+    finally:
+        for entry in json.loads(cli("ls", "--json").stdout):
+            cli("rm", entry["id"], "--purge", check=False)
+    print("PASS: candidate results distinguish pass, check failure, rejected patch, timeout, and infrastructure failure", flush=True)
+
+
+def check_candidate_selection(cli, project, scratch, runtime):
+    fixture = scratch / "compare-evaluation"
+    fixture.mkdir()
+    command = ["sh", "-c", "grep -qx pass NOTES.md"]
+    notes = "--- a/NOTES.md\n+++ b/NOTES.md\n@@ -1 +1 @@\n-untracked notes\n+{text}\n"
+    risky = notes.format(text="pass") + (
+        "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n"
+        "new file mode 100644\n--- /dev/null\n+++ b/.github/workflows/ci.yml\n@@ -0,0 +1 @@\n+name: ci\n")
+    specs = [("good", notes.format(text="pass")), ("bad", notes.format(text="fail")), ("risky", risky)]
+    candidates = []
+    for name, body in specs:
+        patch = fixture / (name + ".patch")
+        patch.write_text(body)
+        candidates.append({"name": name, "patch": patch.name})
+    manifest = fixture / "evaluation.json"
+    manifest.write_text(json.dumps({
+        "schemaVersion": 1, "project": str(project), "runtime": runtime, "candidates": candidates,
+        "command": command, "deadlineSeconds": 30, "concurrency": 1}))
+    before = tree_digest(project)
+    baseline = json.loads(cli("baseline", str(manifest), "--json").stdout)
+    results = {}
+    try:
+        for name, _ in specs:
+            results[name] = json.loads(cli("fork", baseline["id"], name, "--json", timeout=180).stdout)
+            assert not (pathlib.Path(results[name]["resultDirectory"]).parent / "workspace.ext4").exists()
+        assert results["good"]["outcome"] == "passed" and results["good"]["exitCode"] == 0, results["good"]
+        assert results["bad"]["outcome"] == "check_failed" and results["bad"]["exitCode"] == 1, results["bad"]
+        assert results["risky"]["outcome"] == "passed", results["risky"]
+        assert [item["path"] for item in results["risky"]["sensitivePaths"]] == [".github/workflows/ci.yml"], results["risky"]
+        comparison = json.loads(cli("compare", "good", "bad", "risky", "--json").stdout)
+        assert comparison["schemaVersion"] == 1 and comparison["export"] is None, comparison
+        assert [item["name"] for item in comparison["candidates"]] == ["good", "bad", "risky"], comparison
+        assert [item["outcome"] for item in comparison["candidates"]] == ["passed", "check_failed", "passed"], comparison
+        risky_summary = comparison["candidates"][2]
+        assert risky_summary["sensitivePaths"][0]["path"] == ".github/workflows/ci.yml", risky_summary
+        selected = json.loads(cli("compare", "good", "bad", "risky", "--select", "good", "--json").stdout)
+        export = selected["export"]
+        assert export["hostCheckout"] == "unchanged" and export["name"] == "good", export
+        assert export["patchDigest"] == results["good"]["patchDigest"], export
+        patch = pathlib.Path(export["patch"])
+        assert patch.name == "changes.patch" and hashlib.sha256(patch.read_bytes()).hexdigest() == export["patchDigest"]
+        assert "git apply" in export["applyCommand"] and export["patch"] in export["applyCommand"], export
+        assert not (pathlib.Path(results["bad"]["resultDirectory"]) / "changes.patch").exists()
+        assert not (pathlib.Path(results["risky"]["resultDirectory"]) / "changes.patch").exists()
+        assert tree_digest(project) == before
+        partial = patch.parent / "export.partial"
+        partial.mkdir()
+        (partial / "changes.patch").write_text("interrupted\n")
+        patch.unlink()
+        retried = json.loads(cli("compare", "good", "--select", "good", "--json").stdout)
+        retried_patch = pathlib.Path(retried["export"]["patch"])
+        assert hashlib.sha256(retried_patch.read_bytes()).hexdigest() == results["good"]["patchDigest"]
+        assert not partial.exists()
+        assert tree_digest(project) == before
+    finally:
+        for entry in json.loads(cli("ls", "--json").stdout):
+            cli("rm", entry["id"], "--purge", check=False)
+    print("PASS: compare explains three candidates and exports only the selected patch", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fork-only", action="store_true", help="stop after the real-guest candidate queue check")
+    parser.add_argument("--results-only", action="store_true", help="stop after the real-guest candidate result check")
+    parser.add_argument("--compare-only", action="store_true", help="stop after the real-guest candidate comparison check")
+    parser.add_argument("--baseline-only", action="store_true", help="stop after the real-guest evaluation baseline check")
     parser.add_argument("--runtime", default="node:24", help="Node runtime selection to prepare and use")
     parser.add_argument("--binary", type=pathlib.Path, default=REPO / ".build/release/dynocap")
     parser.add_argument("--images", type=pathlib.Path, default=pathlib.Path.home() / ".dynocap/images")
@@ -116,6 +425,23 @@ def main():
             assert "Required checks passed." in prepared.stdout, prepared.stdout
             assert json.loads(cli("doctor", "--runtime", args.runtime, "--json").stdout)["ok"] is True
             print(f"PASS: doctor --fix ({prepared.seconds:.0f}s) prepares and verifies the runtime; doctor then exits 0", flush=True)
+
+            check_evaluation_baseline(cli, project, scratch, args.runtime)
+            if args.baseline_only:
+                return
+            if not args.results_only and not args.compare_only:
+                check_candidate_forks(cli, prefix, project, scratch, args.runtime)
+            if args.fork_only:
+                return
+            if not args.compare_only:
+                check_candidate_results(cli, project, scratch, args.runtime)
+            if args.results_only:
+                return
+            check_candidate_selection(cli, project, scratch, args.runtime)
+            if args.compare_only:
+                return
+            if args.runtime == "node:24":
+                check_client_registrations(prefix, project, scratch)
 
             deps = cli("clone", "./project", "deps", "--runtime", args.runtime, "--network", "filtered", timeout=300)
             assert "Network: filtered" in deps.stdout and "Booting the sandbox" in deps.stderr, deps

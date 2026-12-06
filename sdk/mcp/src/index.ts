@@ -2,6 +2,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 
 import {
+  dynocapBaseline,
+  dynocapFork,
+  dynocapCompare,
   dynocapLs,
   dynocapRm,
   dynocapDiff,
@@ -19,6 +22,9 @@ import {
 } from "./tools.ts";
 
 export {
+  dynocapBaseline,
+  dynocapFork,
+  dynocapCompare,
   dynocapLs,
   dynocapRm,
   dynocapDiff,
@@ -165,6 +171,51 @@ export function createServer(options: ToolOptions = {}): McpServer {
       inputSchema: { id: z.string() },
     },
     async (input) => dynocapTaskFinish(input.id, host)
+  );
+  server.registerTool(
+    "dynocap_baseline",
+    {
+      description:
+        "Capture an immutable offline evaluation baseline from a manifest. manifestPath, its project, and every candidate patch must be inside the directories this server allows (DYNOCAP_MCP_ROOTS). Returns a bounded receipt. The retained tree and patch bytes stay on disk under the receipt directory.",
+      inputSchema: {
+        manifestPath: z
+          .string()
+          .describe("Path of the evaluation manifest JSON"),
+      },
+    },
+    async (input) => dynocapBaseline(input.manifestPath, host)
+  );
+  server.registerTool(
+    "dynocap_fork",
+    {
+      description:
+        "Evaluate one named candidate from a retained baseline. The guest is destroyed before the tool returns. The result is a bounded summary: outcome, exit status, duration, sensitive paths, and host paths of the logs and result directory. Log bodies and the patch are not inlined.",
+      inputSchema: {
+        baseline: z.string().describe("Baseline task ID"),
+        name: z.string().describe("Candidate name from the baseline manifest"),
+      },
+    },
+    async (input) => dynocapFork(input, host)
+  );
+  server.registerTool(
+    "dynocap_compare",
+    {
+      description:
+        "Compare retained candidate results after the guests are gone. Returns a bounded summary of outcome, exit status, duration, and sensitive paths. Logs and patches are path references, not inline content. Set select to export that one candidate's verified patch into its result directory. The host checkout is not modified; applyCommand is text to run later.",
+      inputSchema: {
+        names: z
+          .array(z.string())
+          .min(1)
+          .describe("Candidate names to compare"),
+        select: z
+          .string()
+          .optional()
+          .describe(
+            "Export this candidate's verified patch. It must be one of names."
+          ),
+      },
+    },
+    async (input) => dynocapCompare(input, host)
   );
   server.registerTool(
     "dynocap_ls",

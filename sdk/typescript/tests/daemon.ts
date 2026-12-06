@@ -111,7 +111,121 @@ type FakeBehavior = {
   execNetwork: "none" | "nat";
   recordedNetwork: "none" | "nat" | "unknown";
   onRun: (name: string) => "running" | "error";
+  /** Return evaluation paths outside the daemon task root. */
+  escapeEvaluationPaths: boolean;
 };
+
+const DIGEST = "a".repeat(64);
+
+function evaluationReply(
+  request: Record<string, unknown>,
+  home: string,
+  escape: boolean
+): Record<string, unknown> | null {
+  const root = escape ? "/tmp/dynocap-escape" : path.join(home, "tasks");
+  if (request.op === "baseline") {
+    return {
+      schemaVersion: 1,
+      id: "task-baseline",
+      directory: path.join(root, "task-baseline", "evaluation"),
+      workspaceSHA256: DIGEST,
+      historySHA256: null,
+      runtimeDigest: "digest",
+      patchDigests: { good: DIGEST, bad: DIGEST, risky: DIGEST },
+      expiresAtUnix: 100,
+    };
+  }
+  if (request.op === "fork") {
+    const name = String(request.name);
+    const resultDirectory = path.join(root, `task-${name}`, "result");
+    const outcomes: Record<string, string> = {
+      good: "passed",
+      bad: "check_failed",
+      risky: "passed",
+    };
+    return {
+      schemaVersion: 1,
+      id: `task-${name}`,
+      baseline: request.id,
+      name,
+      patchDigest: DIGEST,
+      runtime: "node:24",
+      command: ["sh", "test.sh"],
+      outcome: outcomes[name] ?? "passed",
+      exitCode: name === "bad" ? 1 : 0,
+      patchApplied: name !== "rejected",
+      durationMS: 12,
+      sensitivePaths:
+        name === "risky"
+          ? [
+              {
+                path: ".github/workflows/ci.yml",
+                kind: "added",
+                reason: "CI workflows and actions run with repository secrets",
+              },
+            ]
+          : [],
+      logs: {
+        patch: path.join(resultDirectory, "patch.stdout"),
+        verification: path.join(resultDirectory, "verification.stdout"),
+      },
+      resultDirectory,
+      expiresAtUnix: 100,
+      workspaceMode: "archive",
+      message: null,
+    };
+  }
+  if (request.op === "compare") {
+    const names = Array.isArray(request.argv) ? request.argv.map(String) : [];
+    const candidates = names.map((name) => {
+      const resultDirectory = path.join(root, `task-${name}`, "result");
+      return {
+        name,
+        id: `task-${name}`,
+        baseline: "task-baseline",
+        outcome: name === "bad" ? "check_failed" : "passed",
+        exitCode: name === "bad" ? 1 : 0,
+        durationMS: 12,
+        patchApplied: true,
+        patchDigest: DIGEST,
+        sensitivePaths:
+          name === "risky"
+            ? [
+                {
+                  path: ".github/workflows/ci.yml",
+                  kind: "added",
+                  reason:
+                    "CI workflows and actions run with repository secrets",
+                },
+              ]
+            : [],
+        resultDirectory,
+        expiresAtUnix: 100,
+      };
+    });
+    const select = typeof request.name === "string" ? request.name : undefined;
+    const resultDirectory = path.join(root, `task-${select}`, "result");
+    return {
+      schemaVersion: 1,
+      candidates,
+      export: select
+        ? {
+            name: select,
+            id: `task-${select}`,
+            outcome: "passed",
+            patch: path.join(resultDirectory, "changes.patch"),
+            patchDigest: DIGEST,
+            applyCommand: "git apply --check patch && git apply patch",
+            sensitivePaths: [],
+            hostCheckout: "unchanged",
+            resultDirectory,
+            expiresAtUnix: 100,
+          }
+        : null,
+    };
+  }
+  return null;
+}
 
 function handle(
   socket: net.Socket,
@@ -201,6 +315,15 @@ function handle(
                       }
                     : info;
           writeFrame(socket, 16, Buffer.from(JSON.stringify(value)));
+          return;
+        }
+        const evaluation = evaluationReply(
+          request,
+          home,
+          behavior.escapeEvaluationPaths === true
+        );
+        if (evaluation) {
+          writeFrame(socket, 16, Buffer.from(JSON.stringify(evaluation)));
           return;
         }
         if (request.op === "start")

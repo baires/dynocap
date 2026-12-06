@@ -27,6 +27,8 @@ jobs:
           npm ci
           npm ci --prefix sdk/typescript
           npm ci --prefix sdk/mcp
+      - name: Validate MCP Registry package identity
+        run: node scripts/release/mcp-registry.mjs check
       - name: Lint
         run: npm run lint
       - name: Typecheck

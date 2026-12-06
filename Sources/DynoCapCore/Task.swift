@@ -4,6 +4,7 @@ import Darwin
 import Foundation
 
 public struct TaskCommand: Codable, Equatable {
+    public var manifestPath: String?
     public var op: String
     public var name: String?
     public var purge: Bool?
@@ -61,6 +62,7 @@ public struct TaskRecord: Codable {
     public var sourceUrl: String?
     public var sourceRevision: String?
     public var network: NetworkMode
+    var evaluationBaseline: EvaluationBaseline?
     var commands: [TaskCommandRecord] = []
     var logBytes: Int = 0
     var message: String?
@@ -112,6 +114,10 @@ final class TaskManager {
     let condition = NSCondition()
     var current: TaskRecord?
     var busy = false
+    var candidateQueue: [CandidateReservation] = []
+    var candidateWorkers: [String: CandidateReservation] = [:]
+    var candidateTeardownPending: Set<String> = []
+    let workspaceTemplateLock = NSLock()
     var active = 0
     var reviewing = false
     let hostTree: (String, [String], URL?, URL?) throws -> Data
@@ -150,7 +156,7 @@ final class TaskManager {
                 try fm.removeItem(at: entry)
                 continue
             }
-            if record.phase == "running" || record.phase == "finalizing" || record.phase == "starting" {
+            if ["running", "finalizing", "starting"].contains(record.phase) {
                 record.phase = "interrupted"
                 record.message = "daemon restarted; unexported edits were discarded"
                 try save(record)
@@ -158,7 +164,9 @@ final class TaskManager {
             try? fm.removeItem(at: entry.appendingPathComponent("workspace.ext4"))
             try? fm.removeItem(at: entry.appendingPathComponent("baseline"))
             try? fm.removeItem(at: entry.appendingPathComponent("final"))
-            for name in ["result.partial", "export.tar", "import.tar", "preview", "preview.partial", "preview-export.tar", "preview-tree"] {
+            if record.evaluationBaseline == nil { try? fm.removeItem(at: entry.appendingPathComponent("evaluation")) }
+            for name in ["evaluation.partial", "git.tar", "result.partial", "export.tar", "import.tar",
+                         "preview", "preview.partial", "preview-export.tar", "preview-tree"] {
                 try? fm.removeItem(at: entry.appendingPathComponent(name))
             }
         }
@@ -181,7 +189,10 @@ final class TaskManager {
         defer { condition.unlock() }
         guard let entries = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
         for entry in entries {
-            if let record = try? load(entry.lastPathComponent), record.expiresAtUnix <= unixNow(), record.id != current?.id {
+            if let record = try? load(entry.lastPathComponent), record.expiresAtUnix <= unixNow(), record.id != current?.id,
+               !candidateQueue.contains(where: { $0.baseline == record.id }),
+               !candidateWorkers.values.contains(where: { $0.baseline == record.id || $0.id == record.id }),
+               !candidateTeardownPending.contains(record.id) {
                 try? fm.removeItem(at: entry)
             }
         }
@@ -189,10 +200,13 @@ final class TaskManager {
     func admit() throws {
         condition.lock()
         defer { condition.unlock() }
-        guard !busy, !reviewing else { throw DynoCapError("one task or runtime preparation may run at a time") }
+        guard !busy, !reviewing, candidateWorkers.isEmpty, candidateTeardownPending.isEmpty else {
+            throw DynoCapError("one task or runtime preparation may run at a time")
+        }
         var used: Int64 = 0
         for entry in try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
-            if let record = try? load(entry.lastPathComponent), record.expiresAtUnix <= unixNow() {
+            if let record = try? load(entry.lastPathComponent), record.expiresAtUnix <= unixNow(),
+               !candidateQueue.contains(where: { $0.baseline == record.id }) {
                 try fm.removeItem(at: entry)
             } else {
                 used += try treeSize(entry)
@@ -212,7 +226,7 @@ final class TaskManager {
         condition.unlock()
     }
     func start(
-        _ command: TaskCommand, cancellation: CreationCancellation = CreationCancellation(),
+        _ command: TaskCommand, evaluation: EvaluationManifest? = nil, cancellation: CreationCancellation = CreationCancellation(),
         progress: (CreationStage) -> Void = { _ in }
     ) throws -> TaskRecord {
         let started = ProcessInfo.processInfo.systemUptime
@@ -312,7 +326,7 @@ final class TaskManager {
             }
             defer { historyJob.waitIgnoringError() }
             _ = try hostTree("dynocap-workspace", ["pack", source, "project"], nil, input)
-            _ = try hostTree("dynocap-workspace", ["unpack", baseline.path], input, nil)
+            if evaluation == nil { _ = try hostTree("dynocap-workspace", ["unpack", baseline.path], input, nil) }
             _ = try historyJob.wait()
             if fm.fileExists(atPath: historyTar.path) { gitTar = historyTar }
         case .guestClone(let repo):
@@ -345,7 +359,7 @@ final class TaskManager {
             _ = try execute(id, ["/usr/local/bin/dynocap-agent", "unpack", "/workspace"], [], input, nil, 256 << 20)
             if let gitTar {
                 _ = try execute(id, ["/usr/local/bin/dynocap-agent", "unpack", "/workspace"], [], gitTar, nil, 256 << 20)
-                try fm.removeItem(at: gitTar)
+                if evaluation == nil { try fm.removeItem(at: gitTar) }
             }
         case .guestClone(let repo):
             let pinned = repo.ref.flatMap { CommitID.isValid($0) ? $0 : nil }
@@ -361,6 +375,17 @@ final class TaskManager {
             _ = try hostTree("dynocap-workspace", ["unpack", baseline.path], input, nil)
         }
         _ = try execute(id, ["/usr/local/bin/dynocap-agent", "freeze", "/workspace"], [], nil, nil, 1 << 20)
+        if let evaluation {
+            _ = try execute(id, ["/bin/sync"], [], nil, nil, 1 << 20)
+            try rejectCreationCancellation(cancellation, stage: "baseline capture", name: nil, id: id)
+            try publishBaseline(evaluation, record: &record, archive: input, history: gitTar, cancellation: cancellation)
+            completed = true
+            do { try destroy(id) } catch {
+                throw DynoCapError("baseline " + id + " was published, but teardown failed", recovery: "Run dynocap rm " + id + " --force.")
+            }
+            retainBaselineDisk(record, disk: disk)
+            return record
+        }
         if fm.fileExists(atPath: input.path) { try fm.removeItem(at: input) }
         measured("upload")
         record.sourceUrl = sourceURL
@@ -401,6 +426,9 @@ final class TaskManager {
     func begin(_ name: String, argv: [String], env: [String] = [], terminal: Bool = false) throws -> Int? {
         condition.lock()
         defer { condition.unlock() }
+        if candidateWorkers[name] != nil || candidateTeardownPending.contains(name) {
+            throw DynoCapError("candidate execution owns this sandbox")
+        }
         guard var record = current, record.id == name else { return nil }
         guard !reviewing, record.phase == "running", record.logBytes < 32 << 20 else {
             throw DynoCapError("task is finalizing or its log quota is exhausted")
@@ -472,9 +500,11 @@ final class TaskManager {
     func stopped(_ name: String, reason: String) {
         condition.lock()
         defer { condition.unlock() }
+        candidateTeardownPending.remove(name)
+        condition.broadcast()
         guard var record = current, record.id == name else { return }
         let wasStarting = record.phase == "starting"
-        if record.resultDirectory == nil {
+        if record.resultDirectory == nil && record.evaluationBaseline == nil {
             record.phase = "interrupted"
             record.message = reason
             for index in record.commands.indices where record.commands[index].endedAtUnix == nil {
@@ -483,7 +513,7 @@ final class TaskManager {
             }
             try? save(record)
         }
-        try? fm.removeItem(at: dir(name).appendingPathComponent("workspace.ext4"))
+        if record.evaluationBaseline == nil { try? fm.removeItem(at: dir(name).appendingPathComponent("workspace.ext4")) }
         try? fm.removeItem(at: dir(name).appendingPathComponent("baseline"))
         try? fm.removeItem(at: dir(name).appendingPathComponent("final"))
         for path in ["preview", "preview.partial", "preview-export.tar", "preview-tree"] {
@@ -779,7 +809,13 @@ func treeSize(_ url: URL) throws -> Int64 {
     var total: Int64 = 0
     for case let entry as URL in entries {
         let values = try entry.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-        if values.isRegularFile == true { total += Int64(values.fileSize ?? 0) }
+        if values.isRegularFile == true {
+            if entry.lastPathComponent == "frozen-workspace.ext4" && entry.deletingLastPathComponent().lastPathComponent == "evaluation" {
+                total += Int64(try entry.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize ?? values.fileSize ?? 0)
+            } else {
+                total += Int64(values.fileSize ?? 0)
+            }
+        }
     }
     return total
 }

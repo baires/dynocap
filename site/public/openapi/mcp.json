@@ -58,6 +58,37 @@
         "required": ["id"],
         "properties": { "id": { "type": "string" } }
       },
+      "Baseline": {
+        "description": "dynocap_baseline. manifestPath, its project, and every candidate patch must stay inside DYNOCAP_MCP_ROOTS. The result is the baseline receipt; patch bytes stay on disk.",
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["manifestPath"],
+        "properties": { "manifestPath": { "type": "string" } }
+      },
+      "Fork": {
+        "description": "dynocap_fork. Returns a bounded candidate summary. Log bodies and the patch are path references inside the daemon task root.",
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["baseline", "name"],
+        "properties": {
+          "baseline": { "type": "string" },
+          "name": { "type": "string" }
+        }
+      },
+      "Compare": {
+        "description": "dynocap_compare. Returns a bounded comparison. select exports that candidate's verified patch and does not modify the host checkout.",
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["names"],
+        "properties": {
+          "names": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1
+          },
+          "select": { "type": "string" }
+        }
+      },
       "List": {
         "description": "dynocap_ls. Takes no parameters.",
         "type": "object",

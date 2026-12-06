@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.baires/dynocap",
+  "title": "DynoCap",
+  "description": "Run Linux tasks on an Apple Silicon Mac with a signed DynoCap CLI and prepared runtime.",
+  "repository": {
+    "url": "https://github.com/baires/dynocap",
+    "source": "github"
+  },
+  "websiteUrl": "https://dynocap.dev/docs/how-to/configure-mcp-server",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@dynocap/mcp",
+      "version": "0.1.0",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}

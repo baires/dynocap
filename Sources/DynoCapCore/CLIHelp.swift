@@ -150,7 +150,7 @@ let cliCommandSpecs: [CLICommandSpec] = [
     CLICommandSpec(
         path: ["clone"],
         group: .primary,
-        summary: "Create a named project sandbox from a directory or repository URL.",
+        summary: "Create a project sandbox from a directory or Git URL.",
         usage: "dynocap clone SOURCE NAME [OPTIONS]",
         flags: [
             CLIFlag(name: "--json", value: nil, summary: "Print a documented success or error object; suppress human progress."),
@@ -209,6 +209,40 @@ let cliCommandSpecs: [CLICommandSpec] = [
         Terminal output highlights phases and expired deadlines. Use --no-color to disable highlighting.
         """,
         allowsJSON: true
+    ),
+    CLICommandSpec(
+        path: ["fork"], group: .advanced, summary: "Run one named candidate from a retained baseline.",
+        usage: "dynocap fork BASELINE NAME [--json]", flags: [jsonFlag],
+        examples: ["dynocap fork task-ID small-fix --json"],
+        discussion: "Waits for capacity, applies the saved patch in an offline guest, then runs the manifest command. "
+            + "The result record distinguishes a passing check, a failing check, a rejected patch, a timeout, and an infrastructure failure.",
+        allowsJSON: true
+    ),
+    CLICommandSpec(
+        path: ["compare"], group: .advanced, summary: "Compare retained candidate results and export one verified patch.",
+        usage: "dynocap compare NAME... [--select NAME] [--json]",
+        flags: [
+            CLIFlag(name: "--select", value: "NAME", summary: "Export this candidate's verified patch. It must be one of the names being compared."),
+            jsonFlag,
+        ],
+        examples: ["dynocap compare good bad risky", "dynocap compare good bad risky --select good --json"],
+        discussion: "Reads published results after the guests are gone. --select writes that candidate's patch into its result directory "
+            + "and prints an apply command. DynoCap does not modify the host checkout.",
+        allowsJSON: true
+    ),
+    CLICommandSpec(
+        path: ["baseline"], group: .primary, summary: "Capture an immutable evaluation baseline.",
+        usage: "dynocap baseline MANIFEST [--json]", flags: [jsonFlag],
+        examples: ["dynocap baseline evaluation.json --json"],
+        discussion: "Imports the local project into an offline task. Retains the imported tree and candidate patches before tearing down the guest.",
+        allowsJSON: true
+    ),
+    CLICommandSpec(
+        path: ["integrate"], group: .primary, summary: "Connect a coding agent to DynoCap in this project.",
+        usage: "dynocap integrate <claude|codex|gemini> [--remove]",
+        flags: [CLIFlag(name: "--remove", value: nil, summary: "Remove this project registration.")],
+        examples: ["dynocap integrate codex", "dynocap integrate gemini --remove"],
+        discussion: "Run inside the project with dynocap-mcp on PATH. Setup checks this Mac with doctor before editing client configuration."
     ),
     CLICommandSpec(
         path: ["doctor"],

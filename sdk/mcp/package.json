@@ -1,6 +1,7 @@
 {
   "name": "@dynocap/mcp",
   "version": "0.1.0",
+  "mcpName": "io.github.baires/dynocap",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {

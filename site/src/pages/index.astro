@@ -2,6 +2,8 @@
 import Base from "../layouts/Base.astro";
 import {
   boundary,
+  candidateOutcomes,
+  compare,
   controls,
   demo,
   doors,
@@ -50,8 +52,7 @@ const labelSpan = 19;
           </a>
         </div>
         <p class="hero__claim">
-          299 ms is the median warm boot on one Apple Silicon Mac, after setup.{" "}
-          <a href="#measurement-notes">How we measured</a>
+          299 ms median warm boot. <a href="#measurement-notes">How we measured</a>
         </p>
       </div>
       <div
@@ -86,9 +87,8 @@ const labelSpan = 19;
       <div class="section-intro">
         <h2 id="demo-title">One task, start to finish.</h2>
         <p class="lede">
-          Recorded in real time on an Apple Silicon Mac with DynoCap already set
-          up. The typing is scripted; every pause after Enter is the command
-          running. Watch the last line: the file on your Mac never changed.
+          Recorded in real time. Watch the last line: the file on your Mac
+          never changed.
         </p>
       </div>
       <figure class="demo__frame">
@@ -146,9 +146,8 @@ const labelSpan = 19;
       <div class="section-intro">
         <h2 id="speed-title">Fast enough to throw away.</h2>
         <p class="lede">
-          A clean microVM for every task costs less than a third of a second,
-          so there is no reason to reuse a dirty one. Copying a whole repository
-          in takes about one.
+          A clean microVM costs less than a third of a second. There is no
+          reason to reuse a dirty one.
         </p>
       </div>
       <div class="scale">
@@ -180,12 +179,7 @@ const labelSpan = 19;
       <div id="measurement-notes" class="measurement-notes">
         <h3>Warm starts, measured on one Mac.</h3>
         <p>
-          Measured on one Apple Silicon Mac on 13 November 2026, with the daemon
-          already running and artifacts prepared. The raw microVM used 1 vCPU,
-          1024 MB RAM, and a warm page cache, after one warmup. Project
-          measurements used a prepared shell:1 runtime. These are observed
-          medians, not guarantees. First installation, runtime preparation, and
-          dependency installation are excluded.
+          Observed medians with the daemon already running, not guarantees.
         </p>
       </div>
     </section>
@@ -201,8 +195,8 @@ const labelSpan = 19;
         </h2>
         <div>
           <p class="lede">
-            Let the agent install, delete, and run whatever it needs. It is
-            working on a copy, inside a virtual machine, with the doors closed.
+            Let the agent install, delete, and run whatever it needs on a copy,
+            with the doors closed.
           </p>
           <div class="actions">
             <a class="seal-link" href="/docs/explanation/security-and-isolation">
@@ -228,11 +222,6 @@ const labelSpan = 19;
           </div>
         ))}
       </div>
-      <p class="note">
-        These are concrete isolation features, not a claim of absolute security.
-        Files you import can still contain secrets, and filtered or NAT access
-        reaches real systems.
-      </p>
     </section>
 
     <section
@@ -243,15 +232,14 @@ const labelSpan = 19;
       <div class="section-intro">
         <h2 id="control-title">Every limit is a flag.</h2>
         <p class="lede">
-          Pick the toolchain, resources, network, and lifetime for each task.
-          The same options work from the CLI, the TypeScript SDK, and MCP.
+          Toolchain, resources, network, and lifetime, set per task.
         </p>
       </div>
-      <pre class="control__command"><code>dynocap clone . fix-auth{controls.map((item) => <>{" "}<span>{item.flag}</span></>)}</code></pre>
+      <p class="control__base"><code>dynocap clone . fix-auth</code></p>
       <ul class="controls">
         {controls.map((item, index) => (
           <li>
-            <code>{item.flag}</code>
+            <code class="control__flag">{item.flag}</code>
             <h3>{item.title}</h3>
             <p>{item.text}</p>
             {index === 0 && (
@@ -272,6 +260,58 @@ const labelSpan = 19;
       </a>
     </section>
 
+    <section
+      class="section compare-section"
+      id="compare"
+      aria-labelledby="compare-title"
+    >
+      <div class="section-intro">
+        <h2 id="compare-title">Try three patches. Keep one.</h2>
+        <p class="lede">
+          Freeze the project once, run every candidate against it at the same
+          time, then export the patch that passed.
+        </p>
+      </div>
+      <ol class="compare-steps">
+        {compare.map((step, index) => (
+          <li>
+            <div class="workflow__label">
+              <span aria-hidden="true">0{index + 1}</span>
+              <h3>{step.title}</h3>
+            </div>
+            <p class="workflow__command">
+              <code>{step.command}</code>
+            </p>
+            <p class="workflow__text">{step.text}</p>
+          </li>
+        ))}
+      </ol>
+      <div
+        class="boundary"
+        role="table"
+        aria-label="Outcome of each candidate patch"
+      >
+        <div class="boundary__head" role="row">
+          <span role="columnheader">Candidate</span>
+          <span role="columnheader">Outcome</span>
+        </div>
+        {candidateOutcomes.map((row) => (
+          <div class="boundary__row" role="row">
+            <h3 role="rowheader">
+              <code>{row.name}</code>
+            </h3>
+            <p role="cell">
+              <code class="outcome">{row.outcome}</code> {row.detail}
+            </p>
+          </div>
+        ))}
+      </div>
+      <a class="seal-link" href="/docs/how-to/evaluate-candidate-patches">
+        <span>Evaluate candidate patches</span>
+        <i aria-hidden="true"></i>
+      </a>
+    </section>
+
     <section class="section" id="agents" aria-labelledby="agents-title">
       <div class="section-intro">
         <h2 id="agents-title">
@@ -280,18 +320,15 @@ const labelSpan = 19;
         </h2>
         <p class="lede">
           Connect your coding assistant through MCP, then give it the DynoCap
-          skill. The server hands it a machine. The skill tells it how to behave
-          inside one.
+          skill. The server hands it a machine; the skill teaches it the rules.
         </p>
       </div>
       <div class="agent-paths">
         <div>
           <h3>MCP gives it the tools.</h3>
           <p>
-            Let Claude Desktop, Cursor, or Cline start a task, run commands,
-            inspect the diff, and export the result through the local daemon.
-            The agent cannot turn on networking unless you allow it on the
-            host.
+            Claude Code, OpenAI Codex, or Gemini CLI can start a task, run
+            commands, inspect the diff, and export the result.
           </p>
           <ul class="agent-tools">
             <li>
@@ -315,17 +352,22 @@ const labelSpan = 19;
         <div>
           <h3>The skill teaches it the rules.</h3>
           <p>
-            Give your agent the repository’s DynoCap skill: prefer MCP when
-            connected, work in the copied workspace, ask before enabling network
-            access, and finish before the TTL expires.
+            Prefer MCP when connected, work in the copied workspace, ask
+            before enabling network access, and finish before the TTL
+            expires.
           </p>
-          <p class="skill-path">
-            <code>skills/dynocap/SKILL.md</code>
-          </p>
-          <p class="note">
-            Copy the folder into <code>.agents/skills/</code> or your agent’s
-            own skills directory. It works with the CLI too; MCP is optional.
-          </p>
+          <div class="hero-install skill-install">
+            <code>{installation.skill}</code>
+            <button
+              class="seal-link"
+              type="button"
+              data-copy={installation.skill}
+              aria-label="Copy skill install command"
+            >
+              <span aria-live="polite">Copy</span>
+              <i aria-hidden="true"></i>
+            </button>
+          </div>
           <a class="seal-link" href="/skill.md">
             <span>Read the DynoCap skill</span>
             <i aria-hidden="true"></i>
@@ -333,8 +375,8 @@ const labelSpan = 19;
         </div>
       </div>
       <p class="agent-alternatives">
-        Working directly? Use the CLI or build DynoCap into your own agent loop
-        with the TypeScript SDK.
+        Working directly? Use the CLI, or <code>@dynocap/sdk</code> and{" "}
+        <code>@dynocap/mcp</code> from npm.
       </p>
       <ol class="can">
         {doors.map((item) => (
@@ -348,11 +390,6 @@ const labelSpan = 19;
           </li>
         ))}
       </ol>
-      <p class="note">
-        The TypeScript SDK and MCP server are built from this repository. Their
-        guides include the local setup; a public npm install is not available
-        yet.
-      </p>
     </section>
 
     <section
@@ -368,8 +405,7 @@ const labelSpan = 19;
         </h2>
         <div>
           <p class="lede">
-            Install with Homebrew, then let doctor prepare the guest image and
-            your project’s runtime. After that, each task starts with clone.
+            Install with Homebrew, then let doctor prepare your project.
           </p>
           <a class="seal-link" href="/docs/tutorials/getting-started">
             <span>Full installation guide</span>
@@ -378,8 +414,7 @@ const labelSpan = 19;
         </div>
       </div>
       <p class="requirements">
-        Project tasks need an Apple Silicon Mac with macOS 13 or newer. The
-        installation guide lists everything doctor prepares.
+        Apple Silicon Mac, macOS 13 or newer.
       </p>
       <ol class="setup-list">
         {setup.map((step, index) => (
@@ -392,30 +427,34 @@ const labelSpan = 19;
               <p>{step.text}</p>
             </div>
             <div class="setup-list__code">
-              <pre><code>{step.command}</code></pre>
-              <button
-                class="seal-link"
-                type="button"
-                data-copy={step.command}
-                aria-label={`Copy commands to ${step.title.toLowerCase()}`}
-              >
-                <span aria-live="polite">Copy commands</span>
-                <i aria-hidden="true"></i>
-              </button>
+              <div class="hero-install setup-install">
+                <pre><code>{step.command.split("\n").map((line) => <span>{line}</span>)}</code></pre>
+                <button
+                  class="seal-link"
+                  type="button"
+                  data-copy={step.command}
+                  aria-label={`Copy commands to ${step.title.toLowerCase()}`}
+                >
+                  <span aria-live="polite">Copy commands</span>
+                  <i aria-hidden="true"></i>
+                </button>
+              </div>
               {index === 0 && (
                 <details class="install-alternatives">
                   <summary>Use curl or build from source</summary>
                   <div>
                     <h4>Install with curl</h4>
-                    <pre><code>{installation.curl}</code></pre>
-                    <button
-                      class="seal-link"
-                      type="button"
-                      data-copy={installation.curl}
-                    >
-                      <span aria-live="polite">Copy curl command</span>
-                      <i aria-hidden="true"></i>
-                    </button>
+                    <div class="hero-install setup-install">
+                      <pre><code>{installation.curl}</code></pre>
+                      <button
+                        class="seal-link"
+                        type="button"
+                        data-copy={installation.curl}
+                      >
+                        <span aria-live="polite">Copy curl command</span>
+                        <i aria-hidden="true"></i>
+                      </button>
+                    </div>
                     <h4>Build from source</h4>
                     <p>
                       From your DynoCap source checkout, with the{" "}
@@ -424,7 +463,9 @@ const labelSpan = 19;
                       </a>
                       :
                     </p>
-                    <pre><code>{installation.source}</code></pre>
+                    <div class="hero-install setup-install">
+                      <pre><code>{installation.source.split("\n").map((line) => <span>{line}</span>)}</code></pre>
+                    </div>
                     <a class="seal-link" href="/docs/tutorials/getting-started">
                       <span>Source build guide</span>
                       <i aria-hidden="true"></i>
@@ -437,8 +478,7 @@ const labelSpan = 19;
         ))}
       </ol>
       <p class="note">
-        First preparation downloads verified inputs and can take a few minutes.
-        Run <code>dynocap doctor</code> whenever you need to check your setup.
+        First preparation can take a few minutes.
       </p>
       <a class="seal-link" href="/docs/tutorials/agent-task-workflow">
         <span>Next: run your first project task</span>

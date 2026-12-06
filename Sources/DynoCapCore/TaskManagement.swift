@@ -42,7 +42,7 @@ extension TaskManager {
         try validateTaskName(name)
         namespace.lock()
         defer { namespace.unlock() }
-        guard !reservedNames.contains(name), !(try records()).contains(where: { $0.name == name }),
+        guard !reservedNames.contains(name), !candidateNameReserved(name), !(try records()).contains(where: { $0.name == name }),
             !(try StateStore(paths: paths).list()).contains(where: { $0.name == name })
         else {
             throw DynoCapError(
@@ -61,7 +61,7 @@ extension TaskManager {
 
     func checkRawName(_ name: String) throws {
         try validateTaskName(name)
-        guard !reservedNames.contains(name), !(try records()).contains(where: { $0.name == name }) else {
+        guard !reservedNames.contains(name), !candidateNameReserved(name), !(try records()).contains(where: { $0.name == name }) else {
             throw DynoCapError("name belongs to a project task: \(name)")
         }
     }
@@ -110,6 +110,7 @@ extension TaskManager {
     func ensureStarting(_ id: String) throws {
         condition.lock()
         defer { condition.unlock() }
+        if let candidate = candidateWorkers[id], !candidate.cancellation.isCancelled { return }
         guard current?.id == id, current?.phase == "starting" else {
             throw DynoCapError("task was removed during startup")
         }
@@ -121,6 +122,11 @@ extension TaskManager {
 
     func remove(_ id: String, purge: Bool, force: Bool = false) throws {
         condition.lock()
+        if candidateQueue.contains(where: { $0.baseline == id }) ||
+            candidateWorkers.values.contains(where: { $0.baseline == id || $0.id == id }) {
+            condition.unlock()
+            throw DynoCapError("baseline or candidate is in use; interrupt the fork request first")
+        }
         let loaded = try? load(id)
         let phase = (current?.id == id ? current?.phase : nil) ?? loaded?.phase
         let target = (current?.id == id ? current?.name : nil) ?? loaded?.name ?? id
@@ -149,6 +155,10 @@ extension TaskManager {
         defer { namespace.unlock() }
         condition.lock()
         defer { condition.unlock() }
+        guard !candidateQueue.contains(where: { $0.baseline == id }),
+              !candidateWorkers.values.contains(where: { $0.baseline == id || $0.id == id }) else {
+            throw DynoCapError("baseline or candidate is in use")
+        }
         // Cancelled startup may already have removed its unpublished record.
         guard fm.fileExists(atPath: dir(id).path) else { return }
         var record = try load(id)

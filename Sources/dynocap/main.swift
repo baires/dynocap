@@ -66,6 +66,44 @@ struct Main {
                     stdoutFilter: TerminalSanitizer.forTerminal(STDOUT_FILENO, mode: .stream),
                     stderrFilter: TerminalSanitizer.forTerminal(STDERR_FILENO, mode: .stream))
             }
+        case .fork(let command):
+            let paths = try ready(invocation)
+            let data = try DaemonClient(socketPath: paths.socket.path).task(command)
+            let result = try JSONDecoder().decode(CandidateResult.self, from: data)
+            if invocation.output == .json {
+                print(String(bytes: data, encoding: .utf8) ?? "")
+            } else {
+                print(candidateResultSummary(result))
+            }
+        case .compare(let command):
+            let paths = try ready(invocation)
+            let data = try DaemonClient(socketPath: paths.socket.path).task(command)
+            let comparison = try JSONDecoder().decode(CandidateComparison.self, from: data)
+            if invocation.output == .json {
+                print(String(bytes: data, encoding: .utf8) ?? "")
+            } else {
+                print(try formatCandidateComparison(comparison, output: .human, style: style), terminator: "")
+            }
+        case .baseline(let manifest):
+            let paths = try ready(invocation)
+            var command = TaskCommand(op: "baseline")
+            command.manifestPath = manifest
+            let data = try DaemonClient(socketPath: paths.socket.path).task(command)
+            let baseline = try JSONDecoder().decode(EvaluationBaseline.self, from: data)
+            if invocation.output == .json {
+                print(String(decoding: data, as: UTF8.self))
+            } else {
+                print("Captured baseline " + baseline.id + "\nWorkspace SHA-256: " + baseline.workspaceSHA256)
+            }
+        case .integrate(let client, let remove):
+            if !remove {
+                let report = diagnose(DoctorRequest(project: "."), invocation, args)
+                if !report.ok {
+                    print(try formatDoctorReport(report, output: invocation.output, arguments: args, style: style, verbose: invocation.verbose), terminator: "")
+                    exit(1)
+                }
+            }
+            print(try configureAgent(client, remove: remove, home: resolve(invocation).home))
         case .doctor(let request):
             try request.validate()
             let start = DispatchTime.now().uptimeNanoseconds

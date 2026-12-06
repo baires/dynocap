@@ -4,6 +4,12 @@ import {
   Task,
   listManaged,
   removeManaged,
+  captureBaseline,
+  forkCandidate,
+  compareCandidates,
+  type CandidateComparison,
+  type CandidateResult,
+  type EvaluationBaseline,
   type TaskOptions,
   Sandbox,
   SandboxError,
@@ -11,6 +17,7 @@ import {
 } from "@dynocap/sdk";
 
 import {
+  admitEvaluationManifest,
   admitProjectPath,
   admitRepositoryUrl,
   type AccessPolicy,
@@ -256,6 +263,84 @@ export async function dynocapTaskFinish(
       })
     );
   });
+}
+
+export async function dynocapBaseline(
+  manifestPath: string,
+  options?: ToolOptions
+): Promise<ToolResult> {
+  return guard(async () => {
+    const manifest = await admitEvaluationManifest(manifestPath, options ?? {});
+    const baseline = await captureBaseline(manifest, { home: options?.home });
+    return ok(cap(JSON.stringify(baselineSummary(baseline))));
+  });
+}
+
+export async function dynocapFork(
+  input: { baseline: string; name: string },
+  options?: ToolOptions
+): Promise<ToolResult> {
+  return guard(async () => {
+    const result = await forkCandidate(input.baseline, input.name, {
+      home: options?.home,
+    });
+    return ok(cap(JSON.stringify(resultSummary(result))));
+  });
+}
+
+export async function dynocapCompare(
+  input: { names: string[]; select?: string },
+  options?: ToolOptions
+): Promise<ToolResult> {
+  return guard(async () => {
+    const comparison = await compareCandidates(input.names, {
+      home: options?.home,
+      ...(input.select === undefined ? {} : { select: input.select }),
+    });
+    return ok(cap(JSON.stringify(comparisonSummary(comparison))));
+  });
+}
+
+function baselineSummary(baseline: EvaluationBaseline) {
+  return {
+    schemaVersion: baseline.schemaVersion,
+    id: baseline.id,
+    directory: baseline.directory,
+    workspaceSHA256: baseline.workspaceSHA256,
+    historySHA256: baseline.historySHA256,
+    runtimeDigest: baseline.runtimeDigest,
+    patchDigests: baseline.patchDigests,
+    expiresAtUnix: baseline.expiresAtUnix,
+  };
+}
+
+function resultSummary(result: CandidateResult) {
+  return {
+    schemaVersion: result.schemaVersion,
+    id: result.id,
+    baseline: result.baseline,
+    name: result.name,
+    runtime: result.runtime,
+    command: result.command,
+    outcome: result.outcome,
+    exitCode: result.exitCode,
+    durationMS: result.durationMS,
+    patchApplied: result.patchApplied,
+    patchDigest: result.patchDigest,
+    sensitivePaths: result.sensitivePaths,
+    logs: result.logs,
+    resultDirectory: result.resultDirectory,
+    expiresAtUnix: result.expiresAtUnix,
+    message: result.message,
+  };
+}
+
+function comparisonSummary(comparison: CandidateComparison) {
+  return {
+    schemaVersion: comparison.schemaVersion,
+    candidates: comparison.candidates,
+    export: comparison.export,
+  };
 }
 
 export async function dynocapLs(options?: ToolOptions): Promise<ToolResult> {

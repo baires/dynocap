@@ -6,7 +6,7 @@ sidebar_position: 6
 
 # MCP Tools Reference
 
-The `@dynocap/mcp` package implements the Model Context Protocol (MCP) over `stdio`, allowing coding agents (Claude Desktop, Cursor, Cline) to interact with local sandboxes.
+The `@dynocap/mcp` package implements the Model Context Protocol (MCP) over `stdio`, allowing coding agents to interact with local sandboxes. For Claude Code, OpenAI Codex, and Gemini CLI project registration, or manual stdio setup for other clients, see the [MCP setup guide](../how-to/configure-mcp-server.mdx).
 
 ---
 
@@ -77,6 +77,46 @@ Finalizes the task, destroys the guest VM, and exports verified patches and logs
 **Parameters:**
 
 - `id` _(string, required)_: Task name or immutable ID.
+
+---
+
+### `dynocap_baseline`
+
+Captures an offline evaluation baseline. `manifestPath`, the manifest's project, and every candidate patch must stay inside `DYNOCAP_MCP_ROOTS`. The result is the baseline receipt. Retained trees and patch bytes stay on disk.
+
+**Parameters:**
+
+- `manifestPath` _(string, required)_: Path of the evaluation manifest.
+
+---
+
+### `dynocap_fork`
+
+Evaluates one named candidate and destroys the guest before returning. The result is a bounded candidate summary: outcome, exit status, duration, sensitive paths, and paths to the logs and result directory. Log bodies and the patch are not inlined. Those paths stay inside the daemon task root.
+
+**Parameters:**
+
+- `baseline` _(string, required)_: Baseline task ID.
+- `name` _(string, required)_: Candidate name from the manifest.
+
+---
+
+### `dynocap_compare`
+
+Compares retained candidate results after the guests are gone. The summary lists outcome, exit status, duration, and sensitive paths. `select` exports that one candidate's verified patch into its result directory and returns `applyCommand`. The host checkout is not modified.
+
+**Parameters:**
+
+- `names` _(string[], required)_: One or more candidate names or immutable task IDs.
+- `select` _(string, optional)_: Name or immutable ID of a candidate in the comparison.
+
+### Evaluation responses
+
+The three evaluation tools return JSON serialized into an MCP text content item. [Baseline and comparison fields](cli/json-schemas.mdx#evaluation-baseline-receipt-dynocap-baseline---json) match the CLI. [Fork fields](cli/json-schemas.mdx#candidate-result-dynocap-fork---json) match the candidate result except for `workspaceMode`, which is omitted. Log and patch bytes stay on disk under the selected daemon home's `tasks` directory. Read the full candidate record in `resultDirectory/result.json`.
+
+Each text response is capped at 64 KiB. A response ending in `… output truncated` may contain incomplete JSON. Compare fewer candidates per call or read the retained record on the host. Project roots govern local inputs to baseline capture. Fork and compare use records in the selected daemon home. When setting `DYNOCAP_HOME`, use the [same canonical absolute path as the daemon](sdk-api.mdx#candidate-evaluation).
+
+Try the [MCP evaluation walkthrough](../how-to/evaluate-candidate-patches.mdx#ask-an-mcp-connected-agent-to-evaluate-the-patches).
 
 ---
 

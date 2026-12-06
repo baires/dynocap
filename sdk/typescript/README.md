@@ -12,7 +12,7 @@ prepare the `dynocap` CLI on the host first — see the
 npm install @dynocap/sdk
 ```
 
-Requires Node 20+ and a running `dynocap` daemon on the host (`dynocap doctor --fix`).
+Requires Node 20+ and a compatible signed DynoCap CLI on the same Mac. Use an SDK version that matches the CLI release. Prepare the host with `dynocap doctor --fix`.
 
 ## Usage
 
@@ -38,7 +38,7 @@ console.log(result.resultDirectory);
 ```
 
 See the [SDK API reference](https://github.com/baires/dynocap/blob/main/docs/reference/sdk-api.mdx)
-for the full surface.
+for the full surface. With a matching build that includes the evaluation APIs, you can [test and compare three candidate patches](https://dynocap.dev/docs/how-to/evaluate-candidate-patches#run-the-same-evaluation-through-the-sdk).
 
 ## Local development
 

@@ -30,9 +30,12 @@ test("the server exposes sandbox and task tools", async () => {
     const listed = await client.listTools();
     const names = listed.tools.map((tool) => tool.name).sort();
     assert.deepEqual(names, [
+      "dynocap_baseline",
+      "dynocap_compare",
       "dynocap_destroy",
       "dynocap_diff",
       "dynocap_exec",
+      "dynocap_fork",
       "dynocap_ls",
       "dynocap_ps",
       "dynocap_rm",

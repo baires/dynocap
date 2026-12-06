@@ -147,6 +147,37 @@ Lists all active sandboxes and retained task records.
 
 Releases a named sandbox or purges retained task results.
 
+## Candidate evaluation
+
+All three functions accept an optional `home` to select the daemon. If you override the daemon home, use the same canonical absolute path for the daemon and the SDK. A symlink spelling such as `/tmp` on macOS can cause the SDK to reject a returned path as outside the daemon task root. Use matching CLI and SDK builds. For a complete example, see [Evaluate competing patches](../how-to/evaluate-candidate-patches.mdx#run-the-same-evaluation-through-the-sdk).
+
+### `captureBaseline`
+
+```ts
+captureBaseline(manifestPath: string, options?: { home?: string }): Promise<EvaluationBaseline>
+```
+
+Captures an offline baseline from an [evaluation manifest](cli/commands.mdx#dynocap-baseline). Relative manifest paths resolve from the caller's working directory. Returns an [`EvaluationBaseline` receipt](cli/json-schemas.mdx#evaluation-baseline-receipt-dynocap-baseline---json). Its `directory` is within the daemon home's `tasks` directory.
+
+### `forkCandidate`
+
+```ts
+forkCandidate(baseline: string, name: string, options?: { home?: string }): Promise<CandidateResult>
+```
+
+Evaluates one named candidate from a baseline ID and returns a [`CandidateResult`](cli/json-schemas.mdx#candidate-result-dynocap-fork---json) after teardown. Multiple calls can be in flight under [daemon admission](cli/commands.mdx#dynocap-fork). Inspect `outcome` even when the promise resolves. A request error rejects the promise. The `CandidateLogs` paths and the `resultDirectory` are within the daemon task root.
+
+### `compareCandidates`
+
+```ts
+compareCandidates(
+  names: readonly string[],
+  options?: { home?: string; select?: string },
+): Promise<CandidateComparison>
+```
+
+Returns a [`CandidateComparison`](cli/json-schemas.mdx#candidate-comparison-dynocap-compare---json) with one `CandidateSummary` per name or immutable task ID. To include a `CandidateExport`, set `select` to one of the candidates being compared. Export eligibility and retention follow [`dynocap compare`](cli/commands.mdx#dynocap-compare). The returned `SensitivePath` entries describe changes identified by the sensitive-path scan.
+
 ---
 
 ## Errors

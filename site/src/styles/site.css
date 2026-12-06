@@ -271,16 +271,15 @@
 .agent-tools li {
   list-style: none;
 }
-.agent-tools code,
-.skill-path code {
+.agent-tools code {
   font: var(--t-xs) var(--f-mono);
   overflow-wrap: anywhere;
 }
-.skill-path {
-  margin-top: 1.5rem;
-}
 .agent-paths .seal-link {
   margin-top: 1rem;
+}
+.skill-install {
+  margin-top: 1.5rem;
 }
 .agent-alternatives {
   max-width: 45rem;
@@ -500,21 +499,14 @@
   margin-top: 2rem;
 }
 
-/* Control: one real command, each flag explained below it. */
-.control__command {
-  margin: calc(var(--u) * 1) 0 calc(var(--u) * 3);
-  padding: 0;
-  border: 0;
+/* Control: one real base command, each flag a chip that ticks down into its card. */
+.control__base {
+  margin: calc(var(--u) * 1) 0 calc(var(--u) * 2);
   font-size: clamp(1rem, 0.75rem + 1vw, 1.6rem);
-  line-height: 1.6;
   letter-spacing: -0.02em;
 }
-.control__command span {
+.control__base code {
   white-space: nowrap;
-  text-decoration: underline;
-  text-decoration-color: var(--c-accent);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.35em;
 }
 .controls {
   display: grid;
@@ -523,13 +515,26 @@
   margin-bottom: 2rem;
 }
 .controls > li {
+  position: relative;
   list-style: none;
-  padding-top: 1.25rem;
+  padding-top: 1.6rem;
   border-top: 1px solid var(--c-line);
 }
-.controls > li > code {
+.controls > li::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 1.2rem;
+  height: 2px;
+  background: var(--c-accent);
+}
+.control__flag {
+  display: inline-block;
   font: var(--t-xs) var(--f-mono);
   color: var(--c-accent);
+  padding-bottom: 0.3rem;
+  border-bottom: 2px solid var(--c-accent);
 }
 .controls h3 {
   margin-top: 0.9rem;
@@ -554,8 +559,54 @@
   font: var(--t-xs) var(--f-mono);
 }
 
-:where(#install, #speed, #isolation, #control, #agents, #measurement-notes) {
+:where(
+  #install,
+  #speed,
+  #isolation,
+  #control,
+  #compare,
+  #agents,
+  #measurement-notes
+) {
   scroll-margin-top: calc(var(--header) + 1.5rem);
+}
+
+/* Compare: baseline -> fork -> compare, laid out as three columns instead of the hero's stack. */
+.compare-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gutter);
+  margin-bottom: calc(var(--u) * 3);
+  padding-left: 0;
+}
+.compare-steps li {
+  list-style: none;
+  border-top: 2px solid var(--c-accent);
+  padding-top: 1.1rem;
+}
+.compare-section .boundary {
+  margin-bottom: 2rem;
+}
+.compare-section .boundary__row h3 code {
+  font-size: var(--t-m);
+  font-weight: 500;
+  color: var(--c-fg);
+}
+.outcome {
+  color: var(--c-accent);
+}
+@media (max-width: 767px) {
+  .compare-steps {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .compare-steps li {
+    border-top: 1px solid var(--c-line);
+    padding: 1.1rem 0;
+  }
+  .compare-steps li:first-child {
+    border-top: 2px solid var(--c-accent);
+  }
 }
 
 .seam {
@@ -1467,16 +1518,46 @@ pre,
 .hero-install {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
+  gap: 0.75rem 1.25rem;
   align-items: center;
-  margin-top: 1.5rem;
+  margin-top: 2rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--c-line);
 }
 .hero-install code {
-  font: clamp(0.78rem, 0.65rem + 0.3vw, 0.95rem)/1.5 var(--f-mono);
+  font: clamp(0.9rem, 0.78rem + 0.4vw, 1.15rem)/1.5 var(--f-mono);
+  color: var(--c-fg);
   overflow-wrap: anywhere;
+}
+.hero-install code:not(:has(span))::before {
+  content: "$ ";
+  color: var(--c-accent);
+}
+.hero-install code span {
+  display: block;
+}
+.hero-install code span::before {
+  content: "$ ";
+  color: var(--c-accent);
 }
 .hero-install .seal-link {
   min-width: 4.5rem;
+  margin-left: auto;
+}
+
+/* Setup: narrower column, so the chip stacks code above the copy button. */
+.setup-install {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-top: 0;
+}
+.setup-install pre {
+  border-left: 0;
+  padding: 0;
+}
+.setup-install .seal-link {
+  margin-left: 0;
 }
 .hero .actions {
   margin-top: 0.75rem;

@@ -76,11 +76,19 @@ export PATH="$PWD/.build/release:$PATH"
 checkout. A source tree has no bundled guest image, so `dynocap doctor --fix`
 builds one with Go. See [Build and run](#build-and-run) for a raw sandbox.
 
+### Connect a coding agent
+
+With a CLI and MCP launcher that support project registration, run `dynocap integrate claude` for Claude Code, `dynocap integrate codex` for OpenAI Codex, or `dynocap integrate gemini` for Gemini CLI. Restart the client there and look for `dynocap_task_start`. Use the same command with `--remove` to disconnect. For prerequisites, a local launcher, or manual setup in other clients, see the [MCP setup guide](docs/how-to/configure-mcp-server.mdx).
+
+### Capture an evaluation baseline
+
+Run `dynocap baseline evaluation.json --json` to retain one offline task’s starting workspace, sanitized Git history, runtime identity, and named candidate patches. The returned task ID identifies the capture after guest teardown. Use `dynocap fork BASELINE NAME` to run a candidate against it. The fork result distinguishes a passing check, a failing check, a rejected patch, a timeout, and an infrastructure failure, and remains available after the guest is destroyed. Follow the [evaluation walkthrough](docs/how-to/evaluate-candidate-patches.mdx) to compare three candidates and export the selected patch through the CLI, SDK, or MCP.
+
 ### Agent skill
 
 [`skills/dynocap`](skills/dynocap/SKILL.md) is an [Agent Skills](https://agentskills.io)
 skill that teaches a coding agent the task workflow, the network rules, and when
-to prefer MCP. It works with the CLI alone; MCP is optional.
+to prefer MCP. It also works with the CLI alone. Try the [failing-test walkthrough](docs/how-to/configure-mcp-server.mdx#try-the-agent-skill-with-a-failing-test) to see an agent return a verified patch from Linux.
 
 ```sh
 npx skills add baires/dynocap
@@ -96,6 +104,8 @@ the skill against the specification with `scripts/validate-skills.mjs`.
 Pull request titles are Conventional Commits. The bump is the title: `fix` is a patch, `feat` is a minor, and `type!:` is a breaking major. `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, and `revert` do not change the version. When several pull requests land, the highest bump wins.
 
 A push to `main` opens or updates `chore: release vX.Y.Z`, which writes that version into `DynoCapInfo.version`. Merging it does not publish. Create the GitHub release `vX.Y.Z` yourself after that commit is on `main`. The release workflow then packs the Apple Silicon archive, attests it, uploads it to the release you created, and updates the Homebrew formula.
+
+After the release workflow installs and smoke-tests the published npm packages, its registry job renders [the MCP manifest](sdk/mcp/server.json) with the release version, checks the published package’s `mcpName`, and publishes using GitHub OIDC. It reads the version back from the official registry and repeats the clean-consumer stdio check. Rerunning the job verifies an identical listing or fails on conflicting metadata. See [MCP installation and discovery](docs/how-to/configure-mcp-server.mdx#install-from-npm-or-find-the-registry-listing).
 
 ## Quick start
 
@@ -396,7 +406,7 @@ To exercise real guests on a virtualization-capable Mac with an existing image:
 npm run typecheck
 python3 scripts/test-isolation-macos.py
 python3 scripts/test-terminal-macos.py
-python3 scripts/test-journey-macos.py
+python3 scripts/test-journey-macos.py  # --baseline-only or --fork-only for the evaluation fixtures
 python3 scripts/validate-runtime-task.py --all
 ```
 
@@ -405,7 +415,9 @@ resizing, Ctrl-C, TTL warnings and expiry, and host terminal restoration after
 every exit path. `test-journey-macos.py` follows the [quick start](#quick-start)
 with `testdata/journey-project`: doctor, preparation, a networked install, an
 offline sandbox, exec, shell, logs, diff, finish, applying the patch, and
-cleanup, checking that the source checkout is unchanged. Both prepare a node:24
+cleanup, checking that the source checkout is unchanged. The default journey also
+uses Python 3.11+ and the built MCP server to exercise Claude Code, Codex and
+Gemini CLI project registrations against real guests. Both prepare a node:24
 runtime (seeded from `~/.dynocap/cache`) and need internet for verified inputs
 and the npm registry. `validate-runtime-task.py` prepares each runtime, warms
 its dependency seed under filtered egress, checks that only that runtime's

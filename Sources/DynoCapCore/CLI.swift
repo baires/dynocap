@@ -9,6 +9,7 @@ import Glibc
 public struct RunRequest: Codable, Equatable {
     public var runtimeDirectory: String?
     public var workspaceDisk: String?
+    var createdAtUnix: Int64?
     public var name: String
     public var cpus: Int
     public var memoryMB: Int
@@ -174,6 +175,10 @@ public enum CLICommand: Equatable {
     case daemon
     case ps
     case ls
+    case fork(TaskCommand)
+    case compare(TaskCommand)
+    case baseline(String)
+    case integrate(AgentClient, remove: Bool)
     case doctor(DoctorRequest)
     case logs(LogsCommand)
     case managed(TaskCommand)

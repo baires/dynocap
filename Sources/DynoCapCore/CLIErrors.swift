@@ -134,6 +134,10 @@ public func formatCLIFailure(
 private func cliOperation(_ command: CLICommand) -> String {
     switch command {
     case .ls: return "ls"
+    case .fork: return "fork"
+    case .compare: return "compare"
+    case .baseline: return "baseline"
+    case .integrate: return "integrate"
     case .doctor: return "doctor"
     case .logs: return "logs"
     case .ps: return "ps"

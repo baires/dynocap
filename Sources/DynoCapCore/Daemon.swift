@@ -131,6 +131,29 @@ public final class Daemon {
                 }
                 let data: Data
                 switch command.op {
+                case "fork":
+                    guard let id = command.id, let name = command.name else { throw DynoCapError("baseline ID and candidate name required") }
+                    creationWatch.start(fd)
+                    let result = try tasks.fork(id, name: name, cancellation: creationWatch.cancellation) { target, argv, input, output, timeout in
+                        var exitCode: Int32 = 0
+                        _ = try self.executeInternal(target, argv, input: input, output: output, limit: 1 << 20,
+                                                     requireOffline: true, cwd: "/workspace", deadline: timeout) { exitCode = $0 }
+                        return exitCode
+                    }
+                    data = try JSONEncoder().encode(result)
+                case "compare":
+                    let names = command.argv ?? []
+                    guard !names.isEmpty else { throw DynoCapError("at least one candidate name required") }
+                    data = try JSONEncoder().encode(try tasks.compareCandidates(names, select: command.name))
+                case "baseline":
+                    guard let path = command.manifestPath, path.hasPrefix("/") else { throw DynoCapError("absolute evaluation manifest path required") }
+                    let evaluation = try EvaluationManifest.read(path)
+                    var start = TaskCommand(op: "start")
+                    start.projectPath = evaluation.project
+                    start.runtimes = try runtimeSelections(evaluation.runtime)
+                    creationWatch.start(fd)
+                    let record = try tasks.start(start, evaluation: evaluation, cancellation: creationWatch.cancellation)
+                    data = try JSONEncoder().encode(record.evaluationBaseline)
                 case "start":
                     if let message = NetworkAdmission.rejection(
                         network: command.network ?? NetworkMode.none, requireOffline: command.requireOffline == true,
@@ -215,6 +238,7 @@ public final class Daemon {
             case .run(var request):
                 // Clients cannot widen filtered egress; only the task path derives hosts from a runtime.
                 request.filteredHosts = nil
+                request.createdAtUnix = nil
                 let record = try boot(request)
                 var status = StatusResult(
                     name: record.name, phase: record.phase.rawValue,
@@ -287,6 +311,7 @@ public final class Daemon {
     }
 
     private func removeManaged(_ target: String, purge: Bool, force: Bool) throws {
+        if force, tasks.cancelCandidate(target) { return }
         if let record = try tasks.recordForRemoval(target, purge: purge) {
             try tasks.remove(record.id, purge: purge, force: force)
             try store.remove(record.id)
@@ -319,6 +344,9 @@ public final class Daemon {
         defer { if namespaceLocked { tasks.namespace.unlock() } }
         if request.runtimeDirectory == nil { try tasks.checkRawName(request.name) }
         if request.name.hasPrefix("task-") { try tasks.ensureStarting(request.name) }
+        if let created = request.createdAtUnix, unixNow() >= created + Int64(ttl) {
+            throw sandboxExpiredError(request.name)
+        }
         let lifecycle = lifecycle(request.name)
         lifecycle.lock.lock()
         // Release while waiting for the guest, allowing expiry and explicit destroy during boot.
@@ -364,7 +392,7 @@ public final class Daemon {
             cpus: request.cpus,
             memoryMB: request.memoryMB,
             daemonToken: token,
-            createdAtUnix: unixNow(),
+            createdAtUnix: request.runtimeDirectory == nil ? unixNow() : (request.createdAtUnix ?? unixNow()),
             ttlSeconds: ttl,
             message: nil,
             network: request.network ?? NetworkMode.none
@@ -777,7 +805,8 @@ public final class Daemon {
 
     private func executeInternal(
         _ name: String, _ argv: [String], env: [String] = [], input: URL? = nil, output: URL? = nil, limit: Int64,
-        requireOffline: Bool = false
+        requireOffline: Bool = false, cwd: String = "/", deadline: Int = 300,
+        onExit: ((Int32) -> Void)? = nil
     ) throws -> Data {
         let lifecycle = lifecycle(name)
         lifecycle.lock.lock()
@@ -792,8 +821,8 @@ public final class Daemon {
         nextExecID &+= 1
         let id = nextExecID
         lock.unlock()
-        let timeout = Int(min(300, max(1, (record.createdAtUnix + Int64(record.ttlSeconds ?? 1800)) - unixNow())))
-        var request = ExecRequest(name: name, id: id, argv: argv, env: env, cwd: "/", timeoutSeconds: timeout)
+        let timeout = Int(min(Int64(deadline), max(1, (record.createdAtUnix + Int64(record.ttlSeconds ?? 1800)) - unixNow())))
+        var request = ExecRequest(name: name, id: id, argv: argv, env: env, cwd: cwd, timeoutSeconds: timeout)
         request.stdinFile = input
         let state = NSLock()
         let sem = DispatchSemaphore(value: 0)
@@ -841,7 +870,10 @@ public final class Daemon {
                     problem = (problem ?? "") + (String(data: chunk, encoding: .utf8) ?? "<non-UTF8 error>")
                 }
             case .finished(let code, let signal):
-                if code == 0 && signal == 0 {
+                if signal == 0, let onExit {
+                    onExit(code)
+                    problem = nil
+                } else if code == 0 && signal == 0 {
                     problem = nil
                 } else {
                     problem = "command failed (\(code), signal \(signal)): " + (problem ?? "")
