@@ -29,9 +29,9 @@
     "hast-util-sanitize": "^5.0.2",
     "hast-util-to-mdast": "^10.1.4",
     "mdast-util-gfm": "^3.1.0",
-    "mdast-util-to-markdown": "^2.2.5",
+    "mdast-util-to-markdown": "^2.2.6",
     "playwright": "^1.65.2",
     "typescript": "^6.0.3",
-    "wrangler": "^4.170.0"
+    "wrangler": "^4.172.1"
   }
 }
