@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -186,19 +187,26 @@ func TestTerminalCtrlCEndsAForegroundCommand(t *testing.T) {
 	}
 }
 
+var resizeSessionID atomic.Uint32
+
 func TestTerminalResizeDeliversWinch(t *testing.T) {
-	run := startTerminal(t, protocol.Message{ID: 46, Rows: 24, Cols: 80, Argv: []string{"python3", "-c", `
-import os, signal, sys
-def winch(*_):
-    size = os.get_terminal_size(0)
-    print("winch", size.lines, size.columns, flush=True)
-    sys.exit(0)
-signal.signal(signal.SIGWINCH, winch)
+	// The previous run can still be unregistering its session after the exit frame.
+	id := 1000 + resizeSessionID.Add(1)
+	run := startTerminal(t, protocol.Message{ID: id, Rows: 24, Cols: 80, Argv: []string{"python3", "-c", `
+import os, signal
+# Queue SIGWINCH even if it interrupts the ready print or arrives before read.
+reader, writer = os.pipe()
+os.set_blocking(writer, False)
+signal.set_wakeup_fd(writer)
+signal.signal(signal.SIGWINCH, lambda *_: None)
 print("ready", flush=True)
-signal.pause()
+if os.read(reader, 1) != bytes([signal.SIGWINCH]):
+    raise RuntimeError("expected SIGWINCH")
+size = os.get_terminal_size(0)
+print("winch", size.lines, size.columns, flush=True)
 `}})
 	run.waitFor("ready")
-	run.send(protocol.Message{Type: protocol.TypeResize, ID: 46, Rows: 40, Cols: 120})
+	run.send(protocol.Message{Type: protocol.TypeResize, ID: id, Rows: 40, Cols: 120})
 	run.waitFor("winch 40 120")
 	if exit := run.exit(); exit.ExitCode != 0 {
 		t.Fatalf("exit %+v", exit)
