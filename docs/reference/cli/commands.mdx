@@ -12,6 +12,7 @@ Every exposed command, its output, and whether it accepts `--json`.
 | ------------------------- | -------- | ------------------------------------------ | -------- | ------------------------------------------------ |
 | `dynocap runtime prepare` | primary  | Preparation result                         | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap clone`           | primary  | Creation result                            | yes      | [JSON Schemas](json-schemas.mdx)                 |
+| `dynocap code`            | primary  | Opens a VS Code window                     | no       | [Edit in VS Code](/how-to/edit-in-vscode)        |
 | `dynocap ls`              | primary  | Sandbox and result listing                 | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap baseline`        | primary  | Evaluation baseline receipt                | yes      | [JSON Schemas](json-schemas.mdx)                 |
 | `dynocap integrate`       | primary  | Project configuration status               | no       | Agent registration                               |
@@ -121,6 +122,27 @@ dynocap clone SOURCE NAME [options]
   - `--memory <MB>`: RAM in megabytes. Default: `1024`.
   - `--history <branches|head|none>`: Git history a local directory brings in. `branches` (the default) keeps local branches, tags and remote-tracking refs; `head` keeps only the checked-out commit's history; `none` imports files only. The stash, reflogs, `refs/original`, other worktrees, submodule repositories and unreachable objects are never imported. A repository URL rejects this flag.
   - `--json`: Output creation object to stdout as JSON.
+
+---
+
+### `dynocap code`
+
+```sh
+dynocap code PROJECT [--name NAME] [--runtime NAME:VERSION] [--network none|filtered|nat] [--ttl SEC] [--cpus N] [--memory MB] [--history none|head|branches]
+dynocap code --attach NAME_OR_ID
+```
+
+Create a task from a local directory or open a running project task by name
+or ID. Creation follows `clone` with a generated name if omitted and
+`--history none` by default. Network defaults to `none`. TTL defaults to
+1800 seconds and accepts 1 through 86400. Attach rejects all creation
+options and preserves the original network, workspace and deadline.
+
+Requires desktop VS Code in `/Applications`, an updated daemon and a runtime
+built with editor support. The CLI waits for this separate VS Code instance
+to quit. Closing the editor leaves the task running. A launch failure after
+creation can also leave a running task. Use `ls` and `code --attach` to recover.
+See [Edit in VS Code](/how-to/edit-in-vscode) for file limits and export.
 
 ---
 

@@ -4,6 +4,7 @@ import Darwin
 import Foundation
 
 public struct TaskCommand: Codable, Equatable {
+    var editorInput: Data?
     public var manifestPath: String?
     public var op: String
     public var name: String?

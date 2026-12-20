@@ -30,7 +30,7 @@ public func probeDoctorDaemon(_ paths: DynoCapPaths) -> DoctorCheck {
         guard case .result(let data) = try ControlCodec.decode(frame),
               let capabilities = try? JSONDecoder().decode(PolicyCapabilities.self, from: data), capabilities.ok,
               capabilities.isolationPolicyVersion == IsolationPolicy.version, capabilities.taskVersion == 1,
-              capabilities.taskManagementVersion == 1, capabilities.inspectionVersion == 1 else {
+              capabilities.taskManagementVersion == 1, capabilities.inspectionVersion == 1, capabilities.editorVersion == 1 else {
             return DoctorCheck("daemon", "error", "The running daemon is from an older dynocap build and lacks required capabilities.",
                                recovery: "Rebuild dynocap and manually restart the daemon with the matching binary.")
         }

@@ -7,6 +7,7 @@ import {
   controls,
   demo,
   doors,
+  editor,
   hero,
   installation,
   measurements,
@@ -60,6 +61,7 @@ const labelSpan = 19;
         class="workflow prompt"
         aria-labelledby="workflow-title"
       >
+        <h2 id="workflow-title" class="sr-only">Run a project task</h2>
         <ol>
           {workflow.map((step, index) => (
             <li>
@@ -217,8 +219,45 @@ const labelSpan = 19;
         </div>
         {boundary.map((row) => (
           <div class="boundary__row" role="row">
-            <h3 role="rowheader">{row.host}</h3>
+            <div role="rowheader">{row.host}</div>
             <p role="cell">{row.guest}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="section editor" id="vscode" aria-labelledby="editor-title">
+      <div>
+        <h2 id="editor-title">
+          Your agent started it.<br />
+          Finish it in VS Code.
+        </h2>
+        <p class="lede">
+          Open the files your agent changed. Press <kbd>⌘S</kbd> to save in
+          the same Linux sandbox, then rerun the tests. Your checkout stays
+          untouched until you apply the patch.
+        </p>
+        <a class="seal-link" href={editor.guide}>
+          <span>Read the VS Code guide</span>
+          <i aria-hidden="true"></i>
+        </a>
+      </div>
+      <div class="editor__commands">
+        {editor.actions.map(({ label, command }) => (
+          <div>
+            <h3>{label}</h3>
+            <div class="hero-install">
+              <code>{command}</code>
+              <button
+                class="seal-link"
+                type="button"
+                data-copy={command}
+                aria-label={`Copy command to ${label.toLowerCase()}`}
+              >
+                <span aria-live="polite">Copy</span>
+                <i aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
         ))}
       </div>
@@ -297,9 +336,9 @@ const labelSpan = 19;
         </div>
         {candidateOutcomes.map((row) => (
           <div class="boundary__row" role="row">
-            <h3 role="rowheader">
+            <div role="rowheader">
               <code>{row.name}</code>
-            </h3>
+            </div>
             <p role="cell">
               <code class="outcome">{row.outcome}</code> {row.detail}
             </p>

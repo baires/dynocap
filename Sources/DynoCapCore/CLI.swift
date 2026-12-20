@@ -185,6 +185,7 @@ public enum CLICommand: Equatable {
     case run(RunRequest)
     case exec(ExecCommand)
     case shell(ExecCommand)
+    case code(TaskCommand)
     /// The same removal request as `rm`, without `--purge`.
     case destroy(TaskCommand)
     case task(TaskCommand)

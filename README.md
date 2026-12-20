@@ -169,6 +169,27 @@ collects error codes, deadlines, retention, destructive flags, terminal
 transcripts, and interface changes. Raw sandboxes without a project
 (`run`, `ps`, `destroy`) are described under [Build and run](#build-and-run).
 
+## Edit a sandbox in VS Code
+
+With desktop VS Code installed in `/Applications` and the project runtime prepared, run:
+
+```sh
+dynocap code ./project --name dev --ttl 7200
+```
+
+Save in VS Code to update the guest copy. Click the shield in the status bar
+for a Linux terminal. Keep Restricted Mode on. Quit this VS Code instance
+with ⌘Q to return to the CLI. The task keeps its original deadline.
+
+```sh
+dynocap code --attach dev  # optional, reopen the same task
+dynocap diff dev
+dynocap finish dev         # export before expiry
+```
+
+The editor uses a temporary profile and a virtual filesystem. Read the
+[VS Code guide](docs/how-to/edit-in-vscode.mdx) for upgrades, limits and trust settings.
+
 ## Architecture
 
 ```
@@ -406,6 +427,7 @@ To exercise real guests on a virtualization-capable Mac with an existing image:
 npm run typecheck
 python3 scripts/test-isolation-macos.py
 python3 scripts/test-terminal-macos.py
+python3 scripts/test-code-macos.py     # launches desktop VS Code in disposable profiles
 python3 scripts/test-journey-macos.py  # --baseline-only or --fork-only for the evaluation fixtures
 python3 scripts/validate-runtime-task.py --all
 ```

@@ -3,13 +3,26 @@ package main
 
 import (
 	"dynocap.dev/guest/internal/workspace"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 )
 
+//go:embed vscode/package.json
+var manifest string
+
+//go:embed vscode/extension.js
+var extension string
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "vscode" {
+		if json.NewEncoder(os.Stdout).Encode(map[string]string{"manifest": manifest, "extensionJS": extension}) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) < 3 {
 		fmt.Fprintln(os.Stderr, "workspace pack|unpack|names|fetch|pack-git|import-git ROOT")
 		os.Exit(2)

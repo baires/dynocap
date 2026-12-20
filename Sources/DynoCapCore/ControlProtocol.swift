@@ -266,6 +266,7 @@ public struct PolicyCapabilities: Codable {
     public var ok: Bool = true
     public var isolationPolicyVersion: Int = IsolationPolicy.version
     public var executionLogsVersion: Int? = 1
+    public var editorVersion: Int? = 1
     public var inspectionVersion: Int? = 1
     public var taskManagementVersion: Int? = 1
     public var taskVersion: Int? = 1

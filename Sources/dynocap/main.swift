@@ -52,6 +52,9 @@ struct Main {
         let style = terminalStyle(STDOUT_FILENO, invocation: invocation)
         let progressStyle = terminalStyle(STDERR_FILENO, invocation: invocation)
         switch invocation.command {
+        case .code(let command):
+            let paths = command.op == "editor" ? resolve(invocation) : try ready(invocation)
+            try CodeEditor.run(command, paths: paths)
         case .logs(let command):
             let paths = try ready(invocation)
             var request = TaskCommand(op: "logs")

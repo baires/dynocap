@@ -11,3 +11,5 @@ func serve() error {
 }
 
 func powerOff() {}
+
+func runEditor() { panic("workspace editor requires Linux") }

@@ -13,7 +13,7 @@ export const site = {
   url: "https://dynocap.dev",
   placeholder: true,
   description:
-    "Local Linux sandboxes for coding agents and developers on macOS. Copy a project, run code, review the diff, and export a patch with the CLI, SDK, or MCP.",
+    "Local Linux sandboxes for coding agents on macOS. Start a task with the CLI, SDK, or MCP. Edit in VS Code and review the patch before applying it.",
   repository: "https://github.com/baires/dynocap",
   license: "Apache-2.0",
   licenseHref: "https://www.apache.org/licenses/LICENSE-2.0",
@@ -164,6 +164,20 @@ export const measurements = [
   },
 ];
 
+export const editor = {
+  guide: "/docs/how-to/edit-in-vscode",
+  actions: [
+    {
+      label: "Open the running task named demo",
+      command: "dynocap code --attach demo",
+    },
+    {
+      label: "Start fresh from the current directory",
+      command: "dynocap code .",
+    },
+  ],
+};
+
 export const doors = [
   {
     title: "Your terminal",
@@ -236,6 +250,7 @@ export const runtimes = [
 export const nav = [
   { href: "/#speed", label: "Speed" },
   { href: "/#isolation", label: "Isolation" },
+  { href: "/#vscode", label: "VS Code" },
   { href: "/#compare", label: "Compare" },
   { href: "/#agents", label: "Agents" },
   { href: "/#install", label: "Get started" },
@@ -253,6 +268,11 @@ export const guides = [
     title: "Run a project task",
     text: "Clone a repo into a sandbox, exec, look at the diff, then finish and keep the patch.",
     href: "/docs/tutorials/agent-task-workflow",
+  },
+  {
+    title: "Edit in VS Code",
+    text: "Start a sandbox or pick up an agent’s task. Save edits in Linux and export a patch.",
+    href: editor.guide,
   },
   {
     title: "Call it from TypeScript",
@@ -275,7 +295,7 @@ export const quadrants = [
   {
     id: "how-to",
     title: "How-to guides",
-    text: "Dependencies, egress, shells, the SDK, MCP, and doctor.",
+    text: "VS Code, shells, dependencies, networking, the SDK, MCP, and doctor.",
   },
   {
     id: "reference",

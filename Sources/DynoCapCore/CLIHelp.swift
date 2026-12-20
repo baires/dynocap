@@ -148,6 +148,30 @@ let cliCommandSpecs: [CLICommandSpec] = [
         allowsJSON: true
     ),
     CLICommandSpec(
+        path: ["code"], group: .primary, summary: "Edit a task in an isolated VS Code window.",
+        usage: "dynocap code PROJECT [OPTIONS] | dynocap code --attach NAME_OR_ID",
+        flags: [
+            CLIFlag(name: "--attach", value: "NAME_OR_ID", summary: "Open an existing running task with its original network and TTL."),
+            CLIFlag(name: "--name", value: "NAME", summary: "Name for a new task. Defaults to a generated name."),
+            CLIFlag(name: "--runtime", value: "NAME:VERSION", summary: "Override project runtime detection."),
+            CLIFlag(name: "--network", value: "none|filtered|nat", summary: "Network policy. Defaults to none."),
+            CLIFlag(name: "--ttl", value: "SEC", summary: "Fixed lifetime from creation, 1 to 86400 seconds. Default 1800."),
+            CLIFlag(name: "--cpus", value: "N", summary: "Guest CPUs."),
+            CLIFlag(name: "--memory", value: "MB", summary: "Guest memory in megabytes."),
+            CLIFlag(name: "--history", value: "branches|head|none", summary: "Local Git history. Defaults to none for code."),
+        ],
+        examples: [
+            "dynocap code . --name dev --ttl 7200",
+            "dynocap code --attach dev",
+            "dynocap code . --runtime node:24 --network none --history none",
+            "dynocap code . --cpus 2 --memory 2048",
+        ],
+        discussion: """
+        Open a local project copy in a fresh VS Code profile. Keep Restricted Mode enabled. Use DynoCap: Open Guest Terminal
+        for commands. Closing the window leaves the task running. Save and run finish before expiry or lose unexported changes.
+        """
+    ),
+    CLICommandSpec(
         path: ["clone"],
         group: .primary,
         summary: "Create a project sandbox from a directory or Git URL.",
@@ -247,7 +271,7 @@ let cliCommandSpecs: [CLICommandSpec] = [
     CLICommandSpec(
         path: ["doctor"],
         group: .primary,
-        summary: "Check that this Mac can run sandboxes, and repair what it can with --fix.",
+        summary: "Check this Mac for sandbox support and repair with --fix.",
         usage: "dynocap doctor [PROJECT] [--fix] [--runtime NAME:VERSION] [--json]",
         flags: [
             CLIFlag(name: "--fix", value: nil, summary: "Repair failed checks: restart a stale daemon, build the guest image, prepare the runtime."),

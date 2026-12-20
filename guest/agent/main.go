@@ -15,6 +15,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "editor-v1" {
+		runEditor()
+		return
+	}
 	if len(os.Args) == 5 && os.Args[1] == "fetch" {
 		revision, err := workspace.Fetch(os.Args[2], os.Args[3], os.Args[4], os.Getenv("DYNOCAP_GIT_TOKEN"), os.Getenv("DYNOCAP_SSH_KEY"))
 		if err != nil {
