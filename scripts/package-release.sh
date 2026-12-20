@@ -3,6 +3,7 @@
 # the virtualization entitlement, images/aarch64, and pinned Alpine inputs. Walking up from bin/dynocap
 # finds guest/mkimage/main.go and Package.swift.
 #
+# DYNOCAP_ALPINE_ARCHIVE optionally supplies pinned inputs from an earlier release.
 # Set DYNOCAP_RELEASE_IMAGE to a directory that already holds kernel, initrd,
 # and manifest.json to reuse a built image. Otherwise mkimage builds from the
 # same pinned Alpine files that ship in the archive.
@@ -29,7 +30,7 @@ chmod 755 "$stage/bin/dynocap" "$stage/bin/dynocap-workspace" "$stage/bin/dynoca
 cp Package.swift "$stage/Package.swift"
 cp entitlements/dynocap.entitlements "$stage/entitlements/dynocap.entitlements"
 tar -C "$root/guest" -cf - --exclude agent/dynocap-agent . | tar -C "$stage/guest" -xf -
-"$stage/bin/dynocap-mkruntime" cache-alpine "$stage/alpine-inputs" aarch64
+"$stage/bin/dynocap-mkruntime" cache-alpine "$stage/alpine-inputs" aarch64 "${DYNOCAP_ALPINE_ARCHIVE:-}"
 
 if [ -n "${DYNOCAP_RELEASE_IMAGE:-}" ]; then
   for file in kernel initrd manifest.json; do

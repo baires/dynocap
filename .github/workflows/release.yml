@@ -1,9 +1,5 @@
-# auto-release.yml creates the GitHub release once the chore: release
-# pull request merges to main (or a person creates one by hand). This
-# workflow packs the Apple Silicon archive, attests it, and uploads it to
-# that release. It does not create the release itself. The tag must be
-# v{DynoCapInfo.version}.
-#
+# GITHUB_TOKEN does not start a second workflow on release publication.
+# Build, attest and publish in one run, using the exact merged revision.
 # publish-sdk and publish-mcp then publish @dynocap/sdk and @dynocap/mcp to
 # npm using that same tag as the version, SDK before MCP, each verified by a
 # clean-room install before the next starts. Both use npm trusted publishing
@@ -18,50 +14,67 @@
 name: Release
 
 on:
+  pull_request:
+    branches: [main]
+    types: [closed]
   release:
     types: [published]
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
+
+env:
+  RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
 
 jobs:
   release:
+    if: >-
+      github.event_name == 'release' ||
+      (github.event.pull_request.merged &&
+       github.event.pull_request.merge_commit_sha &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.head.ref == 'release/next')
     runs-on: macos-15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    outputs:
+      tag: ${{ steps.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - name: Validate release and restore verified Alpine inputs
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TITLE: ${{ github.event.pull_request.title }}
+        run: bash scripts/release/prepare-cli.sh
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: guest/go.mod
           cache-dependency-path: guest/go.sum
-      - name: Require the release tag to match the version
-        run: |
-          set -eu
-          version="$(sed -n 's/.*public static let version = "\([^"]*\)".*/\1/p' Sources/DynoCapCore/Support.swift)"
-          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
-            echo "::error::Release tag ${GITHUB_REF_NAME} does not match DynoCapInfo.version ${version}. Merge the version pull request first."
-            exit 1
-          fi
       - name: Package darwin-arm64
-        run: ./scripts/package-release.sh "${GITHUB_REF_NAME}"
+        env:
+          DYNOCAP_ALPINE_ARCHIVE: ${{ steps.prepare.outputs.archive }}
+          RELEASE_TAG: ${{ steps.prepare.outputs.tag }}
+        run: ./scripts/package-release.sh "$RELEASE_TAG"
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4.2.2
         with:
-          subject-path: dist/dynocap-${{ github.ref_name }}-darwin-arm64.tar.gz
-      - name: Upload the archive
+          subject-path: dist/dynocap-${{ steps.prepare.outputs.tag }}-darwin-arm64.tar.gz
+      - name: Publish the CLI with its checksums
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "${GITHUB_REF_NAME}" \
-            "dist/dynocap-${GITHUB_REF_NAME}-darwin-arm64.tar.gz" \
-            "dist/dynocap-${GITHUB_REF_NAME}-darwin-arm64.tar.gz.sha256" \
-            "dist/dynocap-darwin-arm64.tar.gz" \
-            "dist/dynocap-darwin-arm64.tar.gz.sha256" \
-            --clobber
+          RELEASE_TAG: ${{ steps.prepare.outputs.tag }}
+        run: bash scripts/release/publish-cli.sh
 
   publish-sdk:
     needs: release
+    env:
+      RELEASE_TAG: ${{ needs.release.outputs.tag }}
     runs-on: ubuntu-latest
     environment: npm-publish
     permissions:
@@ -69,6 +82,9 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
@@ -80,7 +96,7 @@ jobs:
         # unauthenticated publish instead of failing loudly about it.
         run: npm install -g npm@latest
       - name: Set the published version from the release tag
-        run: npm pkg set version="${GITHUB_REF_NAME#v}" --prefix sdk/typescript
+        run: npm pkg set version="${RELEASE_TAG#v}" --prefix sdk/typescript
       - name: Install and build
         run: |
           npm ci --prefix sdk/typescript
@@ -98,7 +114,7 @@ jobs:
         # decompressed tar stream's hash instead, which is stable.
         run: |
           set -eu
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           tarball="$(cd sdk/typescript && npm pack --silent)"
           local_hash="$(gunzip -c "sdk/typescript/${tarball}" | shasum -a 1 | cut -d' ' -f1)"
           registry_tarball_url="$(npm view "@dynocap/sdk@${version}" dist.tarball 2>/dev/null || true)"
@@ -121,7 +137,7 @@ jobs:
         # earlier.
         run: |
           set -eu
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
             if npm view "@dynocap/sdk@${version}" version >/dev/null 2>&1; then
               exit 0
@@ -132,10 +148,12 @@ jobs:
           echo "::error::@dynocap/sdk@${version} never became visible on the registry."
           exit 1
       - name: Verify the published package from a clean consumer
-        run: node scripts/smoke/verify-packed-tarballs.mjs --registry --sdk-only "${GITHUB_REF_NAME#v}"
+        run: node scripts/smoke/verify-packed-tarballs.mjs --registry --sdk-only "${RELEASE_TAG#v}"
 
   publish-mcp:
-    needs: publish-sdk
+    needs: [release, publish-sdk]
+    env:
+      RELEASE_TAG: ${{ needs.release.outputs.tag }}
     runs-on: ubuntu-latest
     environment: npm-publish
     permissions:
@@ -143,6 +161,9 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
@@ -155,13 +176,13 @@ jobs:
         run: npm install -g npm@latest
       - name: Set the published version and dependency from the release tag
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           npm pkg set version="${version}" --prefix sdk/mcp
           npm pkg set dependencies.@dynocap/sdk="${version}" --prefix sdk/mcp
       - name: Wait for @dynocap/sdk to resolve from the registry
         run: |
           set -eu
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           for attempt in 1 2 3 4 5 6; do
             if npm view "@dynocap/sdk@${version}" version >/dev/null 2>&1; then
               exit 0
@@ -193,7 +214,7 @@ jobs:
         # decompressed tar stream's hash instead, which is stable.
         run: |
           set -eu
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           tarball="$(cd sdk/mcp && npm pack --silent)"
           local_hash="$(gunzip -c "sdk/mcp/${tarball}" | shasum -a 1 | cut -d' ' -f1)"
           registry_tarball_url="$(npm view "@dynocap/mcp@${version}" dist.tarball 2>/dev/null || true)"
@@ -213,7 +234,7 @@ jobs:
         # before the version is visible on the public read path.
         run: |
           set -eu
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
             if npm view "@dynocap/mcp@${version}" version >/dev/null 2>&1; then
               exit 0
@@ -224,34 +245,39 @@ jobs:
           echo "::error::@dynocap/mcp@${version} never became visible on the registry."
           exit 1
       - name: Verify the published package from a clean consumer
-        run: node scripts/smoke/verify-packed-tarballs.mjs --registry "${GITHUB_REF_NAME#v}" "${GITHUB_REF_NAME#v}"
+        run: node scripts/smoke/verify-packed-tarballs.mjs --registry "${RELEASE_TAG#v}" "${RELEASE_TAG#v}"
 
   notify-homebrew-tap:
     needs: release
     uses: ./.github/workflows/homebrew-tap.yml
     secrets: inherit
     with:
-      tag_name: ${{ github.event.release.tag_name }}
-      prerelease: ${{ github.event.release.prerelease }}
+      tag_name: ${{ needs.release.outputs.tag }}
+      prerelease: ${{ github.event.release.prerelease || false }}
       require_token: true
 
   publish-registry:
-    needs: publish-mcp
+    needs: [release, publish-mcp]
+    env:
+      RELEASE_TAG: ${{ needs.release.outputs.tag }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
       - name: Match manifest to the published npm metadata
-        run: node scripts/release/mcp-registry.mjs prepare "${GITHUB_REF_NAME#v}" server.json
+        run: node scripts/release/mcp-registry.mjs prepare "${RELEASE_TAG#v}" server.json
       - name: Check for an identical published entry
         id: registry
         run: |
-          existing="$(node scripts/release/mcp-registry.mjs lookup "${GITHUB_REF_NAME#v}" server.json)"
+          existing="$(node scripts/release/mcp-registry.mjs lookup "${RELEASE_TAG#v}" server.json)"
           echo "existing=$existing" >> "$GITHUB_OUTPUT"
       - name: Publish to the official MCP Registry
         if: steps.registry.outputs.existing == ''
@@ -264,5 +290,5 @@ jobs:
           "$RUNNER_TEMP/mcp-publisher" publish
       - name: Resolve the registry version and verify stdio from a clean consumer
         run: |
-          version="$(node scripts/release/mcp-registry.mjs verify "${GITHUB_REF_NAME#v}" server.json)"
-          node scripts/smoke/verify-packed-tarballs.mjs --registry "${GITHUB_REF_NAME#v}" "$version"
+          version="$(node scripts/release/mcp-registry.mjs verify "${RELEASE_TAG#v}" server.json)"
+          node scripts/smoke/verify-packed-tarballs.mjs --registry "${RELEASE_TAG#v}" "$version"

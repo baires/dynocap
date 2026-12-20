@@ -103,7 +103,11 @@ the skill against the specification with `scripts/validate-skills.mjs`.
 
 Pull request titles are Conventional Commits. The bump is the title: `fix` is a patch, `feat` is a minor, and `type!:` is a breaking major. `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, and `revert` do not change the version. When several pull requests land, the highest bump wins.
 
-A push to `main` opens or updates `chore: release vX.Y.Z`, which writes that version into `DynoCapInfo.version`. Merging it does not publish. Create the GitHub release `vX.Y.Z` yourself after that commit is on `main`. The release workflow then packs the Apple Silicon archive, attests it, uploads it to the release you created, and updates the Homebrew formula.
+A push to `main` opens or updates `chore: release vX.Y.Z` when a version bump is due. **Merging the repository's `release/next` PR into `main` publishes that version.** The [release workflow](.github/workflows/release.yml) checks the title against `DynoCapInfo.version`, builds the exact merged commit and attests the Apple Silicon archive. It publishes the GitHub release with both archive names and their checksums, then notifies Homebrew and publishes the npm packages. The repository token handles release creation. The Homebrew dispatch still needs `HOMEBREW_TAP_TOKEN`.
+
+The workflow verifies the preceding stable archive's GitHub attestation and reuses only Alpine inputs matching the new release's SHA-256 pins. Missing inputs come from Alpine and must match those pins. The workflow builds fresh binaries and a new guest image. For local packaging, supply a verified archive with `DYNOCAP_ALPINE_ARCHIVE=/path/to/previous.tar.gz ./scripts/package-release.sh vX.Y.Z`.
+
+If a job fails, rerun the failed jobs in Actions. Check for an existing draft before retrying an interrupted upload. The workflow refuses to replace a tag or overwrite assets. For a manually published release, the tag must match the version in its source commit.
 
 After the release workflow installs and smoke-tests the published npm packages, its registry job renders [the MCP manifest](sdk/mcp/server.json) with the release version, checks the published package’s `mcpName`, and publishes using GitHub OIDC. It reads the version back from the official registry and repeats the clean-consumer stdio check. Rerunning the job verifies an identical listing or fails on conflicting metadata. See [MCP installation and discovery](docs/how-to/configure-mcp-server.mdx#install-from-npm-or-find-the-registry-listing).
 
