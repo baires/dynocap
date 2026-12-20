@@ -66,6 +66,7 @@ DynoCap follows standard POSIX exit status conventions:
 
 - **Stdout:** Reserved exclusively for command results (JSON payloads, raw exec stdout, unified diff patches).
 - **Stderr:** Reserved for human progress lines, execution warnings, and structured error payloads.
+- **VS Code:** [`dynocap code`](../../how-to/edit-in-vscode.mdx) opens a separate window and waits for it to quit. It does not accept `--json`.
 - **Content vs. Management Commands:** Commands that output content streams (`exec`, `logs`, `diff`, `shell`) do not support `--json`. Management commands (`clone`, `finish`, `ls`, `inspect`, `rm`, `doctor`) support `--json`.
 
 Terminal formatting is determined separately for each output stream. Management

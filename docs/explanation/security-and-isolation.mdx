@@ -50,6 +50,23 @@ DynoCap never mounts host folders. Instead:
 
 ---
 
+### VS Code access
+
+`dynocap code` opens a local VS Code process with a temporary user data
+directory and extension directory. Only the bundled provider connects to the
+task. It uses the local CLI, daemon and existing guest connection. The guest
+receives no host mount, editor service, SSH key or forwarded socket. File
+operations are bound to one task ID, count as active work during review or
+finalization, and disqualify the task from publishing a dependency seed.
+Editor buffers are excluded from the command journal. Guest terminal sessions
+still have transcripts.
+
+The editor runs on the Mac and can read the content it displays. Its temporary
+profile permits terminals in Restricted Mode to open the guest shell. Workspace
+Trust stays enabled, project editor settings are hidden, and the provider
+blocks access if the workspace becomes trusted. See [Edit in VS Code](/how-to/edit-in-vscode)
+for the remaining host-side risks.
+
 ## 3. Defense Against Prompt Injection & Exfiltration
 
 Prompt injection is one of the highest risks for coding agents. If an agent processes an issue or pull request containing hidden instructions like:

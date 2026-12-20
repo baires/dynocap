@@ -1,0 +1,132 @@
+---
+title: "Edit in VS Code"
+description: "Use dynocap code to start a Linux sandbox or take over an agent’s task in VS Code. Edit files, run tests and export a patch without changing your checkout."
+sidebar_position: 3.5
+---
+
+# Edit in VS Code
+
+VS Code runs on your Mac. The files you edit and the terminal you open
+belong to a Linux sandbox. Pressing ⌘S saves your work in the guest.
+Your checkout changes only if you apply the exported patch.
+
+Install desktop Visual Studio Code in `/Applications`. Use the same DynoCap
+binary and [home](../reference/cli/overview.mdx#global-options) for each step.
+Run `dynocap code --help` to check that your build includes the command.
+
+## Take over an agent’s task
+
+Ask the agent to pause edits and leave its task running. Find the task with
+`dynocap ls`. For a task named `demo`, check its network mode and time left,
+then open it.
+
+```sh
+dynocap inspect demo
+dynocap code --attach demo
+```
+
+You see the agent’s saved changes immediately. Attach accepts a name or
+task ID and keeps the original network policy and expiry. A raw sandbox
+created by `dynocap run` has no project to open. For a finished task,
+use `dynocap inspect demo` to find its exported result.
+
+## Start from your own project
+
+In your project directory, prepare the detected runtime and open a fresh
+copy. DynoCap prints the generated task name and time remaining.
+
+```sh
+dynocap doctor --fix .
+dynocap code .
+```
+
+For a two-hour task with a name you choose, use this launch command instead.
+
+```sh
+dynocap code . --name demo --ttl 7200
+```
+
+A new editor task starts offline and imports the working tree without Git
+history by default. Use [`--history head` or `--history branches`](../explanation/git-workspaces-and-patches.mdx)
+if you need history. Check the files being imported for secrets.
+
+## Work in the guest
+
+The new window shows the project's copy in `/workspace`. Save with ⌘S.
+Click the shield in the status bar or run **DynoCap: Open Guest Terminal**
+to run tests and commands in Linux. The status bar shows the task name,
+network mode and remaining lifetime. The default is 30 minutes. Editing,
+closing or reopening the window never extends that deadline.
+
+To use packages offline, [prepare a dependency
+seed](manage-dependencies-and-caching.mdx) in a separate task first. Opening
+an editor prevents that task from publishing a seed. To opt into filtered
+networking, pass `--network filtered` when creating the task. Reattaching
+preserves any network access the task already has.
+
+## Export before expiry
+
+Save all files and exit all guest terminals. For the example task named
+`demo`, choose **DynoCap: Export and Stop**
+and confirm, or quit the separate VS Code instance with ⌘Q and use the CLI.
+
+```sh
+dynocap diff demo
+dynocap finish demo
+```
+
+Review the exported patch and any sensitive changes before applying them.
+The original checkout stays unchanged. Expiry discards unexported changes,
+including files you saved inside the guest. The editor warns at five minutes
+and one minute remaining.
+
+Quitting VS Code removes the temporary profile on normal exit. It leaves
+the task running until you finish it or the deadline passes. To reconnect,
+use `dynocap code --attach demo`. The CLI waits for this VS Code instance
+to quit. Use a separate host terminal to inspect the task while editing.
+
+## Security and limits
+
+- Keep Restricted Mode enabled. The isolated profile permits terminals
+  in untrusted workspaces and directs the default terminal to the guest.
+  Use the DynoCap terminal for project commands. Granting trust blocks
+  further access through the provider. Quit and reattach to recover.
+- VS Code itself runs on the Mac. The guest network policy does not apply
+  to the editor. Avoid installing extensions, signing in, opening external
+  links or saving guest files locally in this window. A crash or interrupted
+  launcher can leave an `editor-*` directory in the DynoCap home with cached
+  editor data. Review [terminal output risks](interactive-shells-and-terminal.mdx#what-guest-output-can-do-to-your-terminal)
+  before opening a shell on untrusted code.
+- The virtual workspace hides Git metadata and project VS Code configuration.
+  It supports regular files up to 512 KiB, directories with up to 10,000
+  entries within the response size limit, and deletion of empty directories.
+  Symlinks, multiply linked files and special files are inaccessible.
+- Refresh Explorer and reopen files after changes from a shell or another
+  client. This version has no live guest file watcher. Extensions requiring
+  a local filesystem, remote language servers and remote debugging are
+  outside this workflow.
+
+## Troubleshoot an older build
+
+If the command is missing, check `which dynocap`. For a source build, run
+these commands from your trusted DynoCap checkout. The PATH change lasts
+for the current shell.
+
+```sh
+./scripts/build-macos.sh
+export PATH="$PWD/.build/release:$PATH"
+dynocap code --help
+```
+
+If the daemon or runtime predates editor support, finish active tasks
+before restarting the daemon. Rebuild the runtime you need. This example
+uses Node 24.
+
+```sh
+dynocap doctor --fix --runtime node:24
+dynocap runtime prepare . --runtime node:24
+```
+
+An existing task keeps its original runtime. After rebuilding, start a
+new task from your project directory. See the [CLI reference](../reference/cli/commands.mdx#dynocap-code)
+for all creation options.

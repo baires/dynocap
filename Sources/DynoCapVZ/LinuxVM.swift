@@ -203,7 +203,14 @@ final class LinuxVM: NSObject, VZVirtualMachineDelegate {
         do {
             try link.write(.exec(start))
             if request.streamStdin { return }
-            if let file = request.stdinFile {
+            if let data = request.stdinData {
+                guard started.wait(timeout: .now() + .seconds(max(1, bounded))) == .success else {
+                    throw DynoCapError("guest did not acknowledge editor command")
+                }
+                for offset in stride(from: 0, to: data.count, by: 256 << 10) {
+                    try link.write(.stdin(id: request.id, data: data.subdata(in: offset..<min(data.count, offset + (256 << 10)))))
+                }
+            } else if let file = request.stdinFile {
                 guard started.wait(timeout: .now() + .seconds(max(1, bounded))) == .success else {
                     throw DynoCapError("guest did not acknowledge stdin command")
                 }

@@ -33,7 +33,7 @@ func cliFailureOptions(_ args: [String]) -> CLIFailureOptions {
     var command: String?
     var positionals = 0
     var subcommand: String?
-    let valued = ["--home", "--env", "--git-token-env", "--ssh-key", "--runtime", "--network", "--ttl", "--timeout",
+    let valued = ["--attach", "--home", "--env", "--git-token-env", "--ssh-key", "--runtime", "--network", "--ttl", "--timeout",
                   "--boot-timeout", "--cwd", "--cpus", "--memory", "--ref", "--history", "--name", "--exec"]
     while index < args.count {
         let token = args[index]
@@ -143,6 +143,7 @@ private func cliOperation(_ command: CLICommand) -> String {
     case .ps: return "ps"
     case .run: return "run"
     case .exec: return "exec"
+    case .code: return "code"
     case .shell: return "shell"
     case .taskExec: return "task exec"
     case .destroy: return "destroy"

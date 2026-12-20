@@ -25,7 +25,7 @@ Unlike a raw sandbox, a **task** has:
 - A disposable Linux ext4 root filesystem containing an imported project tree located at `/workspace`.
 - A prepared runtime, such as `node:24`.
 - Automatic execution logging and diff calculation.
-- An exported **result directory** on the host that persists for 7 days after the sandbox is destroyed.
+- An exported **result directory** on the host that expires 7 days after task creation.
 
 Your host repository is **never mounted or shared**. Changes made inside the sandbox are completely isolated.
 
@@ -175,7 +175,18 @@ Output:
 
 ## Step 5: Preview the Diff
 
-Before exporting, you can preview the changes made by the sandbox at any time:
+To inspect the agent’s files in [VS Code](../how-to/edit-in-vscode.mdx)
+before exporting, open the same running task.
+
+```sh
+dynocap code --attach agent-task
+```
+
+Open `feature.js` and `index.test.js`. Click the shield in the status bar
+to run `npm test` in the guest terminal. Save any edits, exit the guest
+shell and quit the separate VS Code instance with ⌘Q.
+
+Once the task is idle, preview the changes from your host terminal.
 
 ```sh
 dynocap diff agent-task

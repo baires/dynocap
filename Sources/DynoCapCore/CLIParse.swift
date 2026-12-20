@@ -65,6 +65,15 @@ private func parseInvocation(_ args: [String]) throws -> CLIInvocation {
     case "ls":
         try parseLs(commandArgs, &prefix)
         return try finishParse(prefix, ["ls"], .ls)
+    case "code":
+        let command = try parseCode(commandArgs, &prefix)
+        return try finishParse(prefix, ["code"], .code(command))
+    case "_editor":
+        guard commandArgs.count == 1, let id = commandArgs.first, id.hasPrefix("task-"),
+              UUID(uuidString: String(id.dropFirst(5))) != nil else { throw usageError("expected task ID") }
+        var command = TaskCommand(op: "editor")
+        command.id = id
+        return try finishParse(prefix, ["code"], .code(command))
     case "clone":
         let command = try parseClone(commandArgs, &prefix)
         return try finishParse(prefix, ["clone"], .managed(command))

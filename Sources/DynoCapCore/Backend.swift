@@ -44,6 +44,7 @@ public struct BootRequest: Equatable {
 
 public struct ExecRequest: Equatable {
     public var stdinFile: URL?
+    public var stdinData: Data?
     /// When true, the backend leaves guest stdin open until writeStdin/closeStdin.
     public var streamStdin = false
     /// Set to run on a guest terminal. Output arrives as `.stdout` only.

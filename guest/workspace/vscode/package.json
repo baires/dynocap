@@ -1,0 +1,32 @@
+{
+  "name": "workspace",
+  "publisher": "dynocap",
+  "displayName": "DynoCap",
+  "version": "1.0.0",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onFileSystem:vscode-vfs",
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "dynocap.shell",
+        "title": "DynoCap: Open Guest Terminal"
+      },
+      {
+        "command": "dynocap.finish",
+        "title": "DynoCap: Export and Stop"
+      }
+    ]
+  }
+}

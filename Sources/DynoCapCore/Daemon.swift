@@ -141,6 +141,14 @@ public final class Daemon {
                         return exitCode
                     }
                     data = try JSONEncoder().encode(result)
+                case "editor":
+                    guard let id = command.id, let input = command.editorInput, input.count <= 720 << 10 else {
+                        throw DynoCapError("invalid editor request")
+                    }
+                    data = try tasks.withEditorAccess(id, command: command) {
+                        try self.executeInternal(id, ["/usr/local/bin/dynocap-agent", "editor-v1"],
+                                                 limit: 960 << 10, deadline: 10, stdinData: input)
+                    }
                 case "compare":
                     let names = command.argv ?? []
                     guard !names.isEmpty else { throw DynoCapError("at least one candidate name required") }
@@ -805,7 +813,7 @@ public final class Daemon {
 
     private func executeInternal(
         _ name: String, _ argv: [String], env: [String] = [], input: URL? = nil, output: URL? = nil, limit: Int64,
-        requireOffline: Bool = false, cwd: String = "/", deadline: Int = 300,
+        requireOffline: Bool = false, cwd: String = "/", deadline: Int = 300, stdinData: Data? = nil,
         onExit: ((Int32) -> Void)? = nil
     ) throws -> Data {
         let lifecycle = lifecycle(name)
@@ -824,6 +832,7 @@ public final class Daemon {
         let timeout = Int(min(Int64(deadline), max(1, (record.createdAtUnix + Int64(record.ttlSeconds ?? 1800)) - unixNow())))
         var request = ExecRequest(name: name, id: id, argv: argv, env: env, cwd: cwd, timeoutSeconds: timeout)
         request.stdinFile = input
+        request.stdinData = stdinData
         let state = NSLock()
         let sem = DispatchSemaphore(value: 0)
         var data = Data()
@@ -983,6 +992,14 @@ public struct DaemonClient {
 
     public init(socketPath: String) {
         self.socketPath = socketPath
+    }
+
+    func requireEditor() throws {
+        guard case .result(let data) = try roundTrip(.ping),
+              try JSONDecoder().decode(PolicyCapabilities.self, from: data).editorVersion == 1 else {
+            throw DynoCapError("daemon lacks workspace editing v1", code: .incompatibleDaemon,
+                               recovery: "Finish active tasks and run dynocap doctor --fix with the updated CLI.")
+        }
     }
 
     public func requireTasks() throws {

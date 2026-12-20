@@ -8,6 +8,7 @@ final class CLICommandMatrixTests: XCTestCase {
     /// A minimal valid invocation for every command in the help specs.
     private static let samples: [[String]: [String]] = [
         ["runtime", "prepare"]: ["runtime", "prepare", "."],
+        ["code"]: ["code", "."],
         ["clone"]: ["clone", "./project", "demo"],
         ["fork"]: ["fork", "task-baseline", "small-fix"],
         ["compare"]: ["compare", "good", "bad"],
