@@ -9,7 +9,7 @@ import (
 
 func main() {
 	if len(os.Args) < 3 || (os.Args[1] != "workspace" && len(os.Args) < 4) {
-		fmt.Fprintln(os.Stderr, "mkruntime REPO HOME ARCH | workspace PATH | cache-alpine DIR ARCH")
+		fmt.Fprintln(os.Stderr, "mkruntime REPO HOME ARCH | workspace PATH | cache-alpine DIR ARCH [ARCHIVE]")
 		os.Exit(2)
 	}
 	var err error
@@ -17,7 +17,11 @@ func main() {
 	case "workspace":
 		err = rt.Mkfs(os.Args[2], "", 8<<30)
 	case "cache-alpine":
-		err = rt.CacheAlpineInputs(os.Args[3], os.Args[2])
+		var archive string
+		if len(os.Args) > 4 {
+			archive = os.Args[4]
+		}
+		err = rt.CacheAlpineInputs(os.Args[3], os.Args[2], archive)
 	default:
 		var m rt.Manifest
 		requests := []rt.Request{{Name: "node", Version: "24"}}

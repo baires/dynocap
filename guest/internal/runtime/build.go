@@ -82,31 +82,6 @@ func hashFile(p string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), e
 }
 
-// CacheAlpineInputs collects the verified Alpine inputs for every supported runtime in a release.
-func CacheAlpineInputs(arch, dir string) error {
-	if err := image.CacheBaseInputs(arch, dir); err != nil {
-		return err
-	}
-	seen := make(map[string]bool)
-	for _, selection := range Supported() {
-		name, version, _ := strings.Cut(selection, ":")
-		recipe, err := Resolve([]Request{{Name: name, Version: version}}, arch)
-		if err != nil {
-			return err
-		}
-		for _, input := range recipe.Inputs {
-			if input.Install != nil || !strings.HasSuffix(input.URL, ".apk") || seen[input.SHA256] {
-				continue
-			}
-			if _, err := fetch(input, dir, ""); err != nil {
-				return err
-			}
-			seen[input.SHA256] = true
-		}
-	}
-	return nil
-}
-
 func fetch(in Input, cache, repo string) (string, error) {
 	if repo != "" {
 		if path, ok := image.BundledInput(repo, in.SHA256); ok {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Decide the next DynoCap version from pull request titles merged after the
 // commit that set DynoCapInfo.version. With --apply, write that version into
-// Sources/DynoCapCore/Support.swift. Merging the result does not publish.
+// Sources/DynoCapCore/Support.swift. Merging release/next starts publication.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
